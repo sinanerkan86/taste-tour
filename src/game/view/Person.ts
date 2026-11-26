@@ -120,7 +120,18 @@ const CHEST_Y = -63; // where the old waist pivot lands on the new body
 const STEP_LENGTH = 50;
 const LEG_SWING = 0.48; // radians
 const KNEE_BEND = 0.8;
-const ARM_SWING = 0.5;
+// Arms swing like pendulums: further forward than back, lagging the legs a little. Walking sideways
+// the shoulders close in toward the body's centre line so the arms pass the body, not cross it.
+const ARM_SWING_FORWARD = 0.5; // radians
+const ARM_SWING_BACK = 0.28;
+const ARM_LAG = 0.25; // radians of walk cycle the arms trail the legs
+const ARM_SIDE_SHOULDER = 0.25; // share of the frontal shoulder offset kept in the side view
+const ARM_SIDE_SHIFT = 3; // px the near shoulder moves forward and the far one back in the side view
+const ELBOW_BACK = 0.12; // forward elbow bend (radians) with the arm behind the body
+const ELBOW_FRONT = 0.55; // ... and with the arm at its front extreme
+const ARM_FOLD_FRONT = 0.06; // walking up or down the screen the arms foreshorten by this much
+const FAR_ARM_SIDE = 0.35; // side-view amount above which the far arm goes behind the torso
+const FAR_ARM_SHADE = 0.8; // tint multiplier that makes the far arm read as further away
 const BOB_HEIGHT = 5;
 const LEAN_DEGREES = 4;
 const GAIT_EASE = 9; // per second, how quickly the stride fades in and out
@@ -150,7 +161,21 @@ interface Arm {
   arm: Phaser.GameObjects.Image;
   elbow: Phaser.GameObjects.Container;
   side: -1 | 1;
+  shoulderX: number;
+  forearm: Phaser.GameObjects.Image;
+  hand: Phaser.GameObjects.Image;
+  sleeveTint: number;
+  skinTint: number;
+  // Behind the torso and darkened (the far arm in the side view).
+  far: boolean;
 }
+
+const shade = (color: number, f: number): number => {
+  const r = Math.round(((color >> 16) & 255) * f);
+  const g = Math.round(((color >> 8) & 255) * f);
+  const b = Math.round((color & 255) * f);
+  return (r << 16) | (g << 8) | b;
+};
 
 const FACE_TURN = 5; // px the face shifts toward the walking direction
 
@@ -258,8 +283,9 @@ export class Person extends Phaser.GameObjects.Container {
       const forearm = part(side === -1 ? 'forearmLeft' : 'forearmRight', skin, side * ARM_ART_X, ELBOW_Y);
       const hand = part(side === -1 ? 'handLeft' : 'handRight', skin, side * ARM_ART_X, ELBOW_Y);
       const elbow = scene.add.container(0, ELBOW_Y - SHOULDER_Y, [forearm, hand]);
-      const root = scene.add.container(side * (female ? ARM_X_FEMALE : ARM_X_MALE), SHOULDER_Y - WAIST_Y, [elbow, sleeve]);
-      this.arms.push({ root, arm: sleeve, elbow, side });
+      const shoulderX = female ? ARM_X_FEMALE : ARM_X_MALE;
+      const root = scene.add.container(side * shoulderX, SHOULDER_Y - WAIST_Y, [elbow, sleeve]);
+      this.arms.push({ root, arm: sleeve, elbow, side, shoulderX, forearm, hand, sleeveTint: shirt, skinTint: skin, far: false });
     }
     this.bodyWear = front(chest());
     this.bodyWearBack = back(chest());
@@ -313,7 +339,10 @@ export class Person extends Phaser.GameObjects.Container {
     const look = looks[index];
     this.torso.setTint(look.shirt);
     this.torsoBack.setTint(look.shirt);
-    this.arms.forEach(({ arm }) => arm.setTint(look.sleeves ?? look.shirt));
+    this.arms.forEach((a) => {
+      a.sleeveTint = look.sleeves ?? look.shirt;
+      this.tintArm(a);
+    });
     const wear = (name: Part, px: number, py: number) =>
       makePart(this.scene, name, name === 'neckerchief' ? (this.scarf ?? SCARF_TINT[this.kind]) : undefined, px, py);
     this.bodyWear.removeAll(true).add(look.body.map((name) => wear(name, 0, OLD_WAIST_Y)));
@@ -425,6 +454,14 @@ export class Person extends Phaser.GameObjects.Container {
     this.blink(time);
   }
 
+  // Applies an arm's base tints, darkened while it is the far arm.
+  private tintArm(a: Arm): void {
+    const f = a.far ? FAR_ARM_SHADE : 1;
+    a.arm.setTint(shade(a.sleeveTint, f));
+    a.forearm.setTint(shade(a.skinTint, f));
+    a.hand.setTint(shade(a.skinTint, f));
+  }
+
   private applyPose(time: number): void {
     const g = this.gait;
     const seat = this.seatBlend;
@@ -473,19 +510,40 @@ export class Person extends Phaser.GameObjects.Container {
     // up in front of the body, and working staff stir with a bent arm.
     const carry = this.carryBlend;
     const work = this.busyBlend;
-    for (const { root, elbow, side } of this.arms) {
-      const s = Math.sin(cycle + (side === -1 ? Math.PI : 0)) * g;
-      const swing = -s * ARM_SWING * hx + Math.sin(time * 0.003 + ph) * 0.03;
+    const sideView = hx * g; // how much the walk is sideways
+    const free = (1 - carry) * (1 - work); // carry and work poses keep the frontal shoulders
+    for (const a of this.arms) {
+      const { root, elbow, side } = a;
+      // Positive f = the arm is forward. It trails the opposite-side leg by ARM_LAG.
+      const f = Math.sin(cycle + (side === -1 ? Math.PI : 0) - ARM_LAG);
+      const pendulum = f > 0 ? f * ARM_SWING_FORWARD : f * ARM_SWING_BACK;
+      const swing = -pendulum * sideView + Math.sin(time * 0.003 + ph) * 0.03;
       const stir = side * 0.35 + Math.sin(time * 0.012 + ph + (side === -1 ? 0 : 1.7)) * 0.25;
       let angle = Phaser.Math.Linear(swing, stir, work);
       angle = Phaser.Math.Linear(angle, side * 0.25, carry);
       root.rotation = angle;
       const stirBend = side * (0.8 + Math.sin(time * 0.012 + ph + (side === -1 ? 1.2 : 2.9)) * 0.3);
-      let bend = side * (0.1 + 0.14 * g);
+      // The elbow bends forward, more the further forward the arm is (side view); relaxed in front view.
+      const front = Math.max(0, f);
+      const sideBend = -(ELBOW_BACK + (ELBOW_FRONT - ELBOW_BACK) * front * front * (3 - 2 * front));
+      let bend = Phaser.Math.Linear(side * (0.1 + 0.14 * g), sideBend, sideView);
       bend = Phaser.Math.Linear(bend, stirBend, work);
       bend = Phaser.Math.Linear(bend, side * 1.15, carry);
       elbow.rotation = bend;
-      root.y = SHOULDER_Y - WAIST_Y + s * vy * 2.5;
+      // Side view: shoulders close together, the near one a bit forward and the far one back.
+      const shift = side === -1 ? ARM_SIDE_SHIFT : -ARM_SIDE_SHIFT;
+      root.x = side * a.shoulderX * (1 - (1 - ARM_SIDE_SHOULDER) * sideView * free) + shift * sideView * free;
+      root.y = SHOULDER_Y - WAIST_Y + f * vy * 2.5 * g;
+      // Walking up or down the screen the arms only foreshorten.
+      root.scaleY = 1 + ARM_FOLD_FRONT * f * (1 - hx) * g * free;
+      // The far arm (side +1) goes behind the torso and darker, only when the state changes.
+      const far = side === 1 && sideView > FAR_ARM_SIDE && free > 0.5;
+      if (far !== a.far) {
+        a.far = far;
+        if (far) this.upper.sendToBack(root);
+        else this.upper.moveTo(root, this.upper.getIndex(this.torsoBack) + 1);
+        this.tintArm(a);
+      }
     }
 
     // The contact shadow stays on the ground, stretches along the walk and shrinks as the body rises.

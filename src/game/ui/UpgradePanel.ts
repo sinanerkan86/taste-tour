@@ -701,10 +701,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.labRows[RESEARCH_IDS.indexOf(id)].pulse();
   }
 
-  // Screen position of the bottom edge of the Lab tab, for the first-time hint.
+  // Screen position of the upper part of the Lab tab, for the first-time cue (the hand hangs below it).
   get labTabPosition(): { x: number; y: number } {
     const tab = this.tabButtons.lab;
-    return { x: tab.x, y: this.y + tab.y + TAB_HEIGHT / 2 };
+    return { x: tab.x, y: this.y + tab.y - TAB_HEIGHT / 4 };
   }
 
   // Opens the whole list of a tab.

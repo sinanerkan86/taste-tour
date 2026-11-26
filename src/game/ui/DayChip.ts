@@ -33,7 +33,7 @@ export class DayChip extends Phaser.GameObjects.Container {
   constructor(scene: Phaser.Scene, x: number, y: number, onTap: () => void) {
     super(scene, x, y);
     this.face = scene.add.image(0, 4, this.cardKey(false)).setScale(1 / ART_RES);
-    this.icon = scene.add.image(ICON_X, 0, iconTexture(scene, 'sun')).setScale(1 / ART_RES);
+    this.icon = scene.add.image(ICON_X, 0, dayIconTexture(scene, 'sun')).setScale(1 / ART_RES);
     const text = (size: number, color: number) =>
       scene.add.text(TEXT_X, 0, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: toCss(color) }).setOrigin(0, 0.5);
     this.title = text(25, PALETTE.ink).setY(-13);
@@ -57,7 +57,7 @@ export class DayChip extends Phaser.GameObjects.Container {
     const old = this.view;
     this.view = view;
     if (!old || old.rush !== view.rush) this.face.setTexture(this.cardKey(view.rush));
-    if (!old || old.icon !== view.icon) this.icon.setTexture(iconTexture(this.scene, view.icon));
+    if (!old || old.icon !== view.icon) this.icon.setTexture(dayIconTexture(this.scene, view.icon));
     this.fit(this.title, view.title);
     this.fit(this.subtitle, view.subtitle);
   }
@@ -69,7 +69,7 @@ export class DayChip extends Phaser.GameObjects.Container {
   }
 }
 
-function iconTexture(scene: Phaser.Scene, icon: DayIcon): string {
+export function dayIconTexture(scene: Phaser.Scene, icon: DayIcon): string {
   return paintTexture(scene, `day-icon-${icon}`, ICON_SIZE, ICON_SIZE, (ctx) => {
     ctx.translate(ICON_SIZE / 2, ICON_SIZE / 2);
     if (icon === 'moon') paintMoon(ctx);

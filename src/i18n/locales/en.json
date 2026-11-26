@@ -147,7 +147,6 @@
   "time.hm": "{h}h {m}m",
   "time.ms": "{m}m {s}s",
   "time.s": "{s}s",
-  "hint.bottleneck": "Your busiest section slows everyone down the most, but every upgrade helps. Spare capacity earns that section's specialty bonus. Check the load gauges in the panel.",
   "franchise.button": "Franchise",
   "franchise.title": "Open a franchise",
   "franchise.body": "Sell this restaurant and start fresh in {city}.\nYour Chef Stars stay with you.",
@@ -192,7 +191,6 @@
   "lab.slots": "Labs in use: {used}/{total}",
   "banner.researchDone": "Research done: {name}!",
   "banner.researched": "{name} Lv {level}!",
-  "hint.lab": "Your Kitchen Lab is open! Start a research project in the Lab tab: it keeps running even when the game is closed.",
   "offline.research": "Research finished: {names}",
   "perk.title": "Choose a perk",
   "perk.body": "It stays with you in every city.",
@@ -399,6 +397,5 @@
   "banner.lunchRush": "Lunch rush! Guests are pouring in",
   "banner.dinnerRush": "Dinner rush! Guests are pouring in",
   "banner.open": "We are open! Welcome, guests",
-  "banner.closed": "Closing time! The staff cleans up",
-  "hint.day": "The restaurant has opening hours, 09:00 to 22:00: morning, a lunch rush, afternoon and a dinner rush. In a rush more guests arrive at the door, so the busiest section really shows (queues, waits). At 22:00 the door closes: guests inside finish, then the staff cleans, and delivery keeps going. A fast dish pit cleans quicker. If the cleaning is not done by 09:00 the restaurant opens late. Tap the chip while it is closed to call a night crew. The day only runs while the game is open."
+  "banner.closed": "Closing time! The staff cleans up"
 }

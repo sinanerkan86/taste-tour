@@ -147,7 +147,6 @@
   "time.hm": "{h} h {m} min",
   "time.ms": "{m} min {s} s",
   "time.s": "{s} s",
-  "hint.bottleneck": "La section la plus chargée ralentit tout le monde, mais chaque amélioration aide. Une capacité en réserve rapporte le bonus de spécialité de la section. Voyez les jauges de charge dans le panneau.",
   "franchise.button": "Franchise",
   "franchise.title": "Ouvrir une franchise",
   "franchise.body": "Vendez ce restaurant et recommencez à {city}.\nVos étoiles de chef restent avec vous.",
@@ -192,7 +191,6 @@
   "lab.slots": "Labos utilisés : {used}/{total}",
   "banner.researchDone": "Recherche terminée : {name} !",
   "banner.researched": "{name} niv {level} !",
-  "hint.lab": "Votre labo de cuisine est ouvert ! Lancez une recherche dans l’onglet Labo : elle continue même jeu fermé.",
   "offline.research": "Recherche terminée : {names}",
   "perk.title": "Choisissez un atout",
   "perk.body": "Il vous suit dans chaque ville.",
@@ -399,6 +397,5 @@
   "banner.lunchRush": "Rush du déjeuner ! Les clients affluent",
   "banner.dinnerRush": "Rush du dîner ! Les clients affluent",
   "banner.open": "C'est ouvert ! Bienvenue",
-  "banner.closed": "Fermeture ! L'équipe fait le ménage",
-  "hint.day": "Le restaurant a des horaires, de 9 h à 22 h : le matin, un rush du déjeuner, l'après-midi et un rush du dîner. Pendant un rush, plus de clients arrivent à la porte : la section la plus chargée se voit vraiment (files, attentes). À 22 h la porte ferme : les clients présents finissent leur repas, puis l'équipe nettoie, et la livraison continue. Une plonge rapide nettoie plus vite. Si le nettoyage n'est pas fini à 9 h, le restaurant ouvre en retard. Touchez la pastille pendant la fermeture pour appeler une équipe de nuit. La journée n'avance que lorsque le jeu est ouvert."
+  "banner.closed": "Fermeture ! L'équipe fait le ménage"
 }

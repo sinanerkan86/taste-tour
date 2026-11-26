@@ -147,7 +147,6 @@
   "time.hm": "{h}sa {m}dk",
   "time.ms": "{m}dk {s}sn",
   "time.s": "{s}sn",
-  "hint.bottleneck": "En yoğun bölüm herkesi en çok yavaşlatır, ama her geliştirme işe yarar. Boş kapasite o bölümün uzmanlık bonusunu kazandırır. Yoğunluk göstergelerine panelden bak.",
   "franchise.button": "Şube Aç",
   "franchise.title": "Yeni şube aç",
   "franchise.body": "Bu restoranı sat ve yeni şehirde sıfırdan başla: {city}.\nŞef Yıldızların seninle kalır.",
@@ -192,7 +191,6 @@
   "lab.slots": "Kullanılan lab: {used}/{total}",
   "banner.researchDone": "Araştırma bitti: {name}!",
   "banner.researched": "{name} Sv {level}!",
-  "hint.lab": "Mutfak Lab'ın açıldı! Lab sekmesinden bir araştırma başlat: oyun kapalıyken bile devam eder.",
   "offline.research": "Biten araştırma: {names}",
   "perk.title": "Bir avantaj seç",
   "perk.body": "Her şehirde seninle kalır.",
@@ -399,6 +397,5 @@
   "banner.lunchRush": "Öğle yoğunluğu! Misafirler akın ediyor",
   "banner.dinnerRush": "Akşam yoğunluğu! Misafirler akın ediyor",
   "banner.open": "Açığız! Hoş geldiniz",
-  "banner.closed": "Kapanış vakti! Ekip temizliğe başladı",
-  "hint.day": "Restoranın çalışma saatleri var, 09:00 - 22:00: sabah, öğle yoğunluğu, öğleden sonra ve akşam yoğunluğu. Yoğunlukta kapıya daha çok misafir gelir; en yoğun bölüm iyice belli olur (kuyruklar, beklemeler). 22:00'de kapı kapanır: içerideki misafirler yemeğini bitirir, sonra ekip temizlik yapar; kurye siparişleri sürer. Hızlı bir bulaşık bölümü daha çabuk temizler. Temizlik 09:00'a kadar bitmezse restoran geç açılır. Kapalıyken kutuya dokunup gece ekibini çağırabilirsin. Gün yalnızca oyun açıkken ilerler."
+  "banner.closed": "Kapanış vakti! Ekip temizliğe başladı"
 }

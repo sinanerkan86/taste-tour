@@ -147,7 +147,6 @@
   "time.hm": "{h}小时{m}分",
   "time.ms": "{m}分{s}秒",
   "time.s": "{s}秒",
-  "hint.bottleneck": "最繁忙的区域拖慢所有人，但每次升级都有帮助。多余的产能会带来该区域的专长加成。请在面板中查看负载指示条。",
   "franchise.button": "加盟",
   "franchise.title": "开设加盟店",
   "franchise.body": "卖掉这家餐厅，去{city}重新开始。\n你的厨师星会一直保留。",
@@ -192,7 +191,6 @@
   "lab.slots": "使用中的实验室：{used}/{total}",
   "banner.researchDone": "研究完成：{name}！",
   "banner.researched": "{name} {level}级！",
-  "hint.lab": "厨房实验室开放了！在“实验室”标签开始研究：即使关闭游戏也会继续进行。",
   "offline.research": "研究完成：{names}",
   "perk.title": "选择一项特权",
   "perk.body": "它会在每座城市一直有效。",
@@ -399,6 +397,5 @@
   "banner.lunchRush": "午餐高峰！客人蜂拥而至",
   "banner.dinnerRush": "晚餐高峰！客人蜂拥而至",
   "banner.open": "开门营业！欢迎光临",
-  "banner.closed": "打烊了！员工开始打扫",
-  "hint.day": "餐厅有营业时间，从 09:00 到 22:00：早晨、午餐高峰、下午和晚餐高峰。高峰时更多客人涌向门口，最忙的区域会明显暴露出来（排队、等待）。22:00 关门：店内的客人吃完离开，然后员工打扫，外卖照常进行。洗碗区越快，打扫越快。如果 09:00 前没打扫完，餐厅会延迟开门。打烊时点一下这个标签，可以叫夜班清洁队。这一天只在游戏打开时才会前进。"
+  "banner.closed": "打烊了！员工开始打扫"
 }

@@ -129,7 +129,8 @@ import { PerkModal, PerksModal } from '../ui/PerkModal';
 import { chefName, researchName } from '../ui/progressText';
 import { DISH_COLORS } from '../colors';
 import { GoalBar } from '../ui/GoalBar';
-import { HintBubble } from '../ui/HintBubble';
+import { DayStrip } from '../ui/DayStrip';
+import { TapCue } from '../ui/TapCue';
 import { PANEL_STRIP, UpgradePanel } from '../ui/UpgradePanel';
 import { WelcomeBackModal } from '../ui/WelcomeBackModal';
 import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, DELIVERY_SIGN, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
@@ -176,11 +177,10 @@ const WELCOME_BACK_MIN_SECONDS = 60;
 // The bottleneck tip appears this long into the first session.
 const BOTTLENECK_HINT_DELAY_MS = 4000;
 const BOTTLENECK_HINT = 'bottleneck';
-// The hint card sits below the marker and its label.
-const HINT_OFFSET_Y = 85;
 const FRANCHISE_FADE_MS = 600;
 const LAB_HINT = 'lab';
-const DAY_HINT = 'day';
+// The day strip closes by itself after this long.
+const DAY_STRIP_MS = 4000;
 // The day's chip sits left of the goal card, on the same row.
 const DAY_CHIP = { x: 20 + 100, width: 200 };
 // The day's light and chip are refreshed this often.
@@ -212,8 +212,9 @@ export interface RestaurantSceneData {
 export class RestaurantScene extends Phaser.Scene {
   private economy!: EconomyState;
   private seenHints: string[] = [];
-  private hint: HintBubble | null = null;
+  private hint: TapCue | null = null;
   private hintId: string | null = null;
+  private dayStrip: DayStrip | null = null;
   private view!: RestaurantView;
   private spotMarkers!: SpotMarkers;
   private decor!: Decor;
@@ -464,20 +465,17 @@ export class RestaurantScene extends Phaser.Scene {
     this.spotMarkers.update(this.panel.openSpot);
   }
 
-  // First-session tip about the busiest section: every upgrade helps, spare capacity earns a
-  // specialty. The room first scrolls to that section; closing the tip opens its rows, with the
-  // load gauges. The card itself is screen UI so it is not zoomed.
+  // First-session cue on the busiest section: the room first scrolls to it, then a pulsing ring and
+  // a pointing hand wait for a tap. Tapping opens its rows, with the load gauges.
   private showBottleneckHint(): void {
     const busiest = throughput(this.economy).bottleneck;
     const anchor = SECTION_ANCHORS[busiest];
-    if (this.hint) return;
+    if (this.hint || this.seenHints.includes(BOTTLENECK_HINT)) return;
     this.room.panTo(anchor);
     this.time.delayedCall(PAN_MS + 50, () => {
       if (this.hint) return;
-      const marker = this.room.toScreen(anchor);
-      const at = { x: marker.x, y: marker.y + HINT_OFFSET_Y * this.room.zoom };
       this.hintId = BOTTLENECK_HINT;
-      this.hint = new HintBubble(this, at, t('hint.bottleneck'), FX_DEPTH - 1, () => {
+      this.hint = new TapCue(this, () => this.room.toScreen(anchor), FX_DEPTH - 1, () => {
         this.hint = null;
         this.hintId = null;
         this.seenHints.push(BOTTLENECK_HINT);
@@ -683,7 +681,7 @@ export class RestaurantScene extends Phaser.Scene {
     }
   }
 
-  // First-session tip about the Kitchen Lab, once the second dish is on the menu.
+  // First-session cue on the Kitchen Lab tab, once the second dish is on the menu.
   private maybeShowLabHint(): void {
     if (this.hint || this.seenHints.includes(LAB_HINT) || menuSize(this.economy) < LAB_HINT_MENU_SIZE) return;
     if (!this.seenHints.includes(BOTTLENECK_HINT)) return;
@@ -693,9 +691,8 @@ export class RestaurantScene extends Phaser.Scene {
       this.seenHints.push(LAB_HINT);
       return;
     }
-    const at = this.panel.labTabPosition;
     this.hintId = LAB_HINT;
-    this.hint = new HintBubble(this, at, t('hint.lab'), UI_DEPTH + 50, () => {
+    this.hint = new TapCue(this, () => this.panel.labTabPosition, UI_DEPTH + 50, () => {
       this.hint = null;
       this.hintId = null;
       this.seenHints.push(LAB_HINT);
@@ -1241,14 +1238,12 @@ export class RestaurantScene extends Phaser.Scene {
     if (!rush) return;
     audio.play('look', 0.7);
     banner(this, BANNER_Y, t(info.phase === 'lunch' ? 'banner.lunchRush' : 'banner.dinnerRush'), info.phase === 'lunch' ? PALETTE.saffronDark : PALETTE.tileBlue);
-    // The first rush explains the day, once the first tip is out of the way.
-    if (!this.seenHints.includes(DAY_HINT) && this.seenHints.includes(BOTTLENECK_HINT)) this.time.delayedCall(1800, () => this.showDayHint());
   }
 
-  // Tapping the chip while the restaurant is closed offers the night crew; otherwise it explains the day.
+  // Tapping the chip while the restaurant is closed offers the night crew; otherwise it shows the day strip.
   private tapDayChip(): void {
     if (this.open === false && canCallNightCrew(this.economy)) this.offerNightCrew();
-    else this.showDayHint();
+    else this.toggleDayStrip();
   }
 
   // Night crew (an ad, once per day): the cleaning is done and the doors open right now.
@@ -1271,18 +1266,22 @@ export class RestaurantScene extends Phaser.Scene {
     banner(this, BANNER_Y, t(open ? 'banner.open' : 'banner.closed'), open ? PALETTE.success : PALETTE.tileBlue);
   }
 
-  // Tip about the day, from tapping the chip or (once) at the first rush.
-  private showDayHint(): void {
-    if (this.hint) return;
-    this.hintId = DAY_HINT;
-    this.hint = new HintBubble(this, { x: this.dayChip.x, y: this.dayChip.y + 56 }, t('hint.day'), FX_DEPTH - 1, () => {
-      this.hint = null;
-      this.hintId = null;
-      if (!this.seenHints.includes(DAY_HINT)) {
-        this.seenHints.push(DAY_HINT);
-        void this.saveGame();
-      }
-    });
+  // The day at a glance under the chip; it closes after a few seconds or on the next tap.
+  private toggleDayStrip(): void {
+    if (this.dayStrip?.active) {
+      this.dayStrip.close();
+      this.dayStrip = null;
+      return;
+    }
+    const strip = new DayStrip(this, 20 + 330, this.dayChip.y + 50, () => dayInfo(this.economy).fraction).setDepth(FX_DEPTH - 1);
+    this.dayStrip = strip;
+    const close = () => {
+      if (this.dayStrip === strip) this.dayStrip = null;
+      if (strip.active) strip.close();
+    };
+    this.time.delayedCall(DAY_STRIP_MS, close);
+    // Any other tap closes it (a tap on the chip itself toggles it above).
+    this.time.delayedCall(50, () => this.input.once('pointerdown', close));
   }
 
   // Called every frame; delta is milliseconds since the previous frame.

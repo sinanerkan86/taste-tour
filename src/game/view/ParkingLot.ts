@@ -54,7 +54,7 @@ export class ParkingLot {
   // One car moves along the aisle at a time; the others wait their turn.
   private aisleBusy = false;
   private readonly aisleQueue: (() => void)[] = [];
-  private readonly direction: 1 | -1;
+  readonly direction: 1 | -1;
   private destroyed = false;
 
   constructor(

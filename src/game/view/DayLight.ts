@@ -3,8 +3,9 @@ import { DAY } from '../../core/economy';
 import { GAME_WIDTH } from '../config';
 import { AC, BACKDROP_BOTTOM, NEAR_BUILDINGS, TANK } from './terraceArt';
 import { DOOR_X, FRONT, ROOF, WORLD } from './layout';
-import { type Ctx, addArt, paintTexture, radial, rgba, seeded, vGradient } from './paint';
+import { ART_RES, type Ctx, addArt, paintTexture, radial, rgba, seeded, vGradient } from './paint';
 import { LAMPS } from './street';
+import { SURROUND } from './surroundings';
 
 // The light of the day over the whole world (GDD 6g). Everything is a few tinted overlays that
 // change color slowly, no repainting:
@@ -20,7 +21,8 @@ import { LAMPS } from './street';
 const SKY_DEPTH = -990.8;
 const MULTIPLY_DEPTH = 6000;
 const GLOW_DEPTH = 6100;
-const SIDE = 140;
+// The layers reach as far as the surroundings drawn beside the building.
+const SIDE = SURROUND;
 
 interface Key {
   // Fraction of the day.
@@ -54,7 +56,8 @@ const KEYS: Key[] = [
 const WARM_SKY = 0xff8a3d;
 const NIGHT_SKY = 0x0a1436;
 // The window over the dish pit (see room.ts).
-const WINDOW = { x: 40, y: 222, width: 190, height: 84 };
+// The top of the window is hidden under the terrace slab.
+const WINDOW = { x: 40, y: 244, width: 190, height: 62 };
 const LAMP_TOP_Y = 1015;
 const BOARD_LAMPS = [540, 760];
 
@@ -147,9 +150,11 @@ export class DayLight {
       ]);
       ctx.fillRect(0, 0, GAME_WIDTH, skyHeight);
     });
-    this.skyWarm = addArt(scene, 0, ROOF.top, gradient, 0, 0).setDepth(SKY_DEPTH).setTint(WARM_SKY).setAlpha(0);
-    this.skyNight = scene.add.rectangle(0, ROOF.top, GAME_WIDTH, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(SKY_DEPTH + 0.01).setAlpha(0);
-    this.stars = addArt(scene, 0, ROOF.top, paintTexture(scene, `day-stars-${seed}`, GAME_WIDTH, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
+    // The sky is as wide as the surroundings, so the strips beside the building follow the day too.
+    const wide = (GAME_WIDTH + SIDE * 2) / GAME_WIDTH;
+    this.skyWarm = addArt(scene, -SIDE, ROOF.top, gradient, 0, 0).setScale(wide / ART_RES, 1 / ART_RES).setDepth(SKY_DEPTH).setTint(WARM_SKY).setAlpha(0);
+    this.skyNight = scene.add.rectangle(-SIDE, ROOF.top, GAME_WIDTH + SIDE * 2, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(SKY_DEPTH + 0.01).setAlpha(0);
+    this.stars = addArt(scene, -SIDE, ROOF.top, paintTexture(scene, `day-stars-${seed}`, GAME_WIDTH + SIDE * 2, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
       .setDepth(SKY_DEPTH + 0.02)
       .setAlpha(0);
 
@@ -233,8 +238,8 @@ export class DayLight {
 
 function paintStars(ctx: Ctx, height: number, seed: number): void {
   const random = seeded(seed + 99);
-  for (let i = 0; i < 110; i++) {
-    const x = random() * GAME_WIDTH;
+  for (let i = 0; i < 160; i++) {
+    const x = random() * (GAME_WIDTH + SIDE * 2);
     // More stars higher up.
     const y = random() * random() * height * 0.85;
     const size = 0.8 + random() * 1.8;

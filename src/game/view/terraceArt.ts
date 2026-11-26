@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
 import { ROOF, STAIR_DOOR } from './layout';
-import { type Ctx, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
+import { type Ctx, bevelPanel, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
 import type { CityTheme } from './themes';
 
 // Art of the roof terrace: the sky and skyline behind the building, the roof itself, the open-air
@@ -11,7 +11,9 @@ import type { CityTheme } from './themes';
 const W = GAME_WIDTH;
 export const BACKDROP_BOTTOM = ROOF.parapetTop + 50;
 export const BASE_TOP = ROOF.parapetTop - 180;
-const BASE_BOTTOM = ROOF.edgeBottom + 44;
+const BASE_BOTTOM = ROOF.edgeBottom + 80;
+// How far the floor slab between the terrace and the dining room hangs below the cornice line.
+export const SLAB_DROP = 32;
 const WARM = 0xffd99a;
 
 const themeKey = (theme: CityTheme) => `${theme.sky.toString(16)}-${theme.wall.toString(16)}-${theme.tileA.toString(16)}-${theme.accent.toString(16)}`;
@@ -197,50 +199,69 @@ export function roofBaseTexture(scene: Phaser.Scene, theme: CityTheme): string {
     ]);
     ctx.fillRect(0, ROOF.deckTop, W, 40);
 
-    // The floor slab, cut open: the roof's top face and coping, then the slab's front face as a
-    // section (screed, insulation, concrete with formwork joints), a darker underside, and beam
-    // ends sticking out below it. The room's ceiling hangs under this.
-    const copingTop = ROOF.deckBottom - 4;
-    const faceTop2 = copingTop + 12;
-    const slabBottom = ROOF.edgeBottom + 6;
-    ctx.fillStyle = vGradient(ctx, copingTop, copingTop + 7, [
-      [0, '#f4efe6'],
-      [1, '#d8d2c6'],
+    // The floor slab between the terrace and the dining room, cut open at the front. It is one
+    // thick body of board-formed concrete: a strongly lit top edge (the walkway strip the railing
+    // stands on), a darker face with horizontal formwork boards, tie holes and panel joints, a
+    // chamfered drip edge, beam ends below it and a hard shadow line, then a deep shadow on the
+    // room's back wall.
+    const copingTop = ROOF.deckBottom - 2;
+    const walkway = copingTop + 11;
+    const slabBottom = ROOF.edgeBottom + SLAB_DROP;
+    // Walkway strip: bright, a little lighter toward the front edge.
+    ctx.fillStyle = vGradient(ctx, copingTop, walkway, [
+      [0, '#efe9dd'],
+      [1, '#fffdf7'],
     ]);
-    ctx.fillRect(0, copingTop, W, 7);
-    ctx.fillStyle = vGradient(ctx, copingTop + 7, faceTop2, [
-      [0, '#b9b3a6'],
-      [1, '#8f8a7e'],
+    ctx.fillRect(0, copingTop, W, walkway - copingTop);
+    ctx.fillStyle = 'rgba(80,70,55,0.25)';
+    for (let x = 90; x < W; x += 180) ctx.fillRect(x, copingTop, 1.5, walkway - copingTop);
+    // The nosing: a rounded lit edge where the top turns into the face.
+    ctx.fillStyle = vGradient(ctx, walkway, walkway + 5, [
+      [0, '#ffffff'],
+      [1, '#cfc8ba'],
     ]);
-    ctx.fillRect(0, copingTop + 7, W, faceTop2 - copingTop - 7);
-    // Screed, insulation (hatched) and the concrete body.
-    ctx.fillStyle = '#c9c3b6';
-    ctx.fillRect(0, faceTop2, W, 7);
-    ctx.fillStyle = '#d9c98a';
-    ctx.fillRect(0, faceTop2 + 7, W, 7);
-    ctx.strokeStyle = 'rgba(120,100,40,0.5)';
-    ctx.lineWidth = 1;
-    for (let x = -10; x < W; x += 9) {
-      ctx.beginPath();
-      ctx.moveTo(x, faceTop2 + 14);
-      ctx.lineTo(x + 7, faceTop2 + 7);
-      ctx.stroke();
-    }
-    const concrete = faceTop2 + 14;
-    ctx.fillStyle = vGradient(ctx, concrete, slabBottom, [
+    ctx.fillRect(0, walkway, W, 5);
+    // The face: concrete in the city's wall tint, lit at the top and falling dark toward the
+    // underside.
+    const slabFace = walkway + 5;
+    ctx.fillStyle = vGradient(ctx, slabFace, slabBottom, [
       [0, css(theme.wall, -0.05)],
-      [0.6, '#8d887e'],
-      [1, '#5f5a52'],
+      [0.18, '#9a958a'],
+      [0.7, '#6e695f'],
+      [1, '#4a463f'],
     ]);
-    ctx.fillRect(0, concrete, W, slabBottom - concrete);
-    for (let i = 0; i < 700; i++) {
-      ctx.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(40,30,20,0.14)';
-      ctx.fillRect(random() * W, concrete + random() * (slabBottom - concrete), 2.5, 1.5);
+    ctx.fillRect(0, slabFace, W, slabBottom - slabFace);
+    for (let i = 0; i < 1100; i++) {
+      ctx.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(30,20,10,0.16)';
+      ctx.fillRect(random() * W, slabFace + random() * (slabBottom - slabFace), 2.5, 1.5);
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    for (let x = 90; x < W; x += 180) ctx.fillRect(x, concrete, 2, slabBottom - concrete);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(0, copingTop, W, 1.5);
+    // Formwork boards: a thin dark joint with a light edge under it.
+    for (let y = slabFace + 14; y < slabBottom - 6; y += 14) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y, W, 1.2);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(0, y + 1.2, W, 1);
+    }
+    // Panel joints and tie holes.
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let x = 90; x < W; x += 180) ctx.fillRect(x, slabFace, 2.2, slabBottom - slabFace);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let x = 90; x < W; x += 180) ctx.fillRect(x + 2.2, slabFace, 1.2, slabBottom - slabFace);
+    for (let x = 45; x < W; x += 90) {
+      for (const y of [slabFace + 20, slabFace + 48]) {
+        ctx.fillStyle = 'rgba(15,10,6,0.55)';
+        ellipse(ctx, x, y, 2.4, 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(x - 2, y + 2, 4, 0.8);
+      }
+    }
+    // Chamfered drip edge at the bottom, and a hard shadow line under it.
+    ctx.fillStyle = vGradient(ctx, slabBottom - 7, slabBottom, [
+      [0, 'rgba(20,16,12,0)'],
+      [1, 'rgba(20,16,12,0.7)'],
+    ]);
+    ctx.fillRect(0, slabBottom - 7, W, 7);
     // Beam ends under the slab: lit on the left, dark on the right.
     for (let x = 135; x < W; x += 270) {
       ctx.fillStyle = hGradient(ctx, x - 26, x + 26, [
@@ -251,15 +272,18 @@ export function roofBaseTexture(scene: Phaser.Scene, theme: CityTheme): string {
       ctx.fillRect(x - 26, slabBottom - 2, 52, 13);
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(x - 26, slabBottom - 2, 52, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x - 26, slabBottom + 9, 52, 2);
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(0, slabBottom - 3, W, 3);
-    // The slab's shadow on the room's back wall.
-    ctx.fillStyle = vGradient(ctx, slabBottom, BASE_BOTTOM, [
-      [0, 'rgba(20,10,0,0.55)'],
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, slabBottom - 1, W, 3);
+    // The slab's shadow on the room's back wall: dark right under it, fading with distance.
+    ctx.fillStyle = vGradient(ctx, slabBottom + 2, BASE_BOTTOM, [
+      [0, 'rgba(20,10,0,0.8)'],
+      [0.25, 'rgba(20,10,0,0.4)'],
       [1, 'rgba(20,10,0,0)'],
     ]);
-    ctx.fillRect(0, slabBottom, W, BASE_BOTTOM - slabBottom);
+    ctx.fillRect(0, slabBottom + 2, W, BASE_BOTTOM - slabBottom - 2);
   });
 }
 
@@ -542,149 +566,313 @@ export function roofFenceTexture(scene: Phaser.Scene): string {
 
 // The wooden deck over the roof membrane. World y from ROOF.deckTop + 6 to ROOF.deckBottom - 4.
 export const DECK = { top: ROOF.deckTop + 6, bottom: ROOF.deckBottom - 2 };
+
+// Timber decking in perspective: the boards near the back are narrow and flat, those near the
+// railing wider (rows grow with the distance from the back parapet). Each board has a dark gap
+// under it, a lit rounded leading edge, grain, knots, and uneven wear. The front edge ends in a
+// bullnose board against the railing's base.
 export function deckTexture(scene: Phaser.Scene): string {
-  return paintTexture(scene, 'roof-deck', W, DECK.bottom - DECK.top, (ctx) => {
+  return paintTexture(scene, 'roof-deck2', W, DECK.bottom - DECK.top, (ctx) => {
     ctx.translate(0, -DECK.top);
     const random = seeded(77);
-    const plank = 26;
-    for (let y = DECK.top, row = 0; y < DECK.bottom; y += plank, row++) {
-      // Planks run along the width; each row is joined at its own places.
+    const span = DECK.bottom - DECK.top;
+    let y = DECK.top;
+    let row = 0;
+    while (y < DECK.bottom) {
+      const t = (y - DECK.top) / span;
+      const plank = 14 + t * 16;
+      const gap = 1.2 + t * 1.2;
+      // Boards run along the width; each row is joined at its own places, joints farther apart
+      // (longer boards) toward the front.
       let x = -((row * 137) % 220);
       while (x < W) {
-        const len = 160 + random() * 140;
+        const len = (150 + random() * 130) * (0.8 + t * 0.4);
         const tone = random();
         const base = tone < 0.33 ? 0xb88652 : tone < 0.66 ? 0xc79560 : 0xad7d4a;
+        const h = Math.min(plank, DECK.bottom - y);
         ctx.fillStyle = vGradient(ctx, y, y + plank, [
-          [0, css(base, 0.12)],
-          [1, css(base, -0.12)],
+          [0, css(base, 0.1)],
+          [0.8, css(base, -0.06)],
+          [1, css(base, -0.2)],
         ]);
-        ctx.fillRect(x, y, len, plank - 1);
-        ctx.fillStyle = 'rgba(70,40,15,0.12)';
-        for (let g = 0; g < 3; g++) ctx.fillRect(x + random() * len, y + 4 + random() * (plank - 10), 20 + random() * 60, 1);
-        ctx.fillStyle = 'rgba(40,20,5,0.5)';
-        ctx.fillRect(x + len - 1, y, 1.5, plank - 1);
+        ctx.fillRect(x, y, len, Math.max(0, h - gap));
+        // Grain, and a knot now and then.
+        ctx.fillStyle = 'rgba(70,40,15,0.14)';
+        for (let g = 0; g < 4; g++) ctx.fillRect(x + random() * len, y + 2 + random() * (plank - 6), 18 + random() * 70, 0.8);
+        if (random() < 0.12) {
+          ctx.strokeStyle = 'rgba(60,30,10,0.45)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(x + random() * len, y + plank / 2, 3.5, plank * 0.2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Lit rounded leading edge along the front of the board, a dark end joint, and a screw
+        // head near each end.
+        ctx.fillStyle = 'rgba(255,235,190,0.45)';
+        ctx.fillRect(x, y + h - gap - 2, len, 1.5);
+        ctx.fillStyle = 'rgba(255,240,205,0.35)';
+        ctx.fillRect(x, y, len, 1);
+        ctx.fillStyle = 'rgba(40,20,5,0.55)';
+        ctx.fillRect(x + len - 1, y, 1.6, h - gap);
+        ctx.fillStyle = 'rgba(40,25,10,0.5)';
+        [8, len - 10].forEach((sx) => {
+          ellipse(ctx, x + sx, y + plank / 2, 1.3, 0.9);
+          ctx.fill();
+        });
         x += len;
       }
-      ctx.fillStyle = 'rgba(30,15,5,0.35)';
-      ctx.fillRect(0, y + plank - 1, W, 1.5);
+      // The gap between rows: the dark below-deck.
+      ctx.fillStyle = 'rgba(25,12,4,0.7)';
+      ctx.fillRect(0, y + plank - gap, W, gap);
+      y += plank;
+      row++;
     }
-    // Shade under the back parapet and light along the front.
+    // Wear and stains: lighter where people walk, dark patches here and there.
+    for (let i = 0; i < 9; i++) {
+      const cx = 80 + random() * 920;
+      const cy = DECK.top + 30 + random() * (span - 60);
+      ctx.fillStyle = radial(ctx, cx, cy, 0, 60, [
+        [0, i % 3 === 0 ? 'rgba(60,30,10,0.16)' : 'rgba(255,230,180,0.12)'],
+        [1, 'rgba(255,230,180,0)'],
+      ]);
+      ellipse(ctx, cx, cy, 60, 14);
+      ctx.fill();
+    }
+    // Shade under the back parapet.
     ctx.fillStyle = vGradient(ctx, DECK.top, DECK.top + 50, [
-      [0, 'rgba(30,15,5,0.4)'],
+      [0, 'rgba(30,15,5,0.45)'],
       [1, 'rgba(30,15,5,0)'],
     ]);
     ctx.fillRect(0, DECK.top, W, 50);
-    ctx.fillStyle = vGradient(ctx, DECK.bottom - 40, DECK.bottom, [
-      [0, 'rgba(255,230,180,0)'],
-      [1, 'rgba(255,230,180,0.18)'],
+    // The front edge: a wide bullnose board with a lit top, then the dark joint against the
+    // railing's base (the slab's walkway strip begins below).
+    ctx.fillStyle = vGradient(ctx, DECK.bottom - 10, DECK.bottom - 1, [
+      [0, '#d9a870'],
+      [0.6, '#b9854f'],
+      [1, '#7a4f2a'],
     ]);
-    ctx.fillRect(0, DECK.bottom - 40, W, 40);
+    ctx.fillRect(0, DECK.bottom - 10, W, 9);
+    ctx.fillStyle = 'rgba(255,240,205,0.6)';
+    ctx.fillRect(0, DECK.bottom - 10, W, 1.5);
+    ctx.fillStyle = 'rgba(20,10,2,0.7)';
+    ctx.fillRect(0, DECK.bottom - 1.5, W, 1.5);
+    ctx.fillStyle = vGradient(ctx, DECK.bottom - 44, DECK.bottom - 10, [
+      [0, 'rgba(255,230,180,0)'],
+      [1, 'rgba(255,230,180,0.14)'],
+    ]);
+    ctx.fillRect(0, DECK.bottom - 44, W, 34);
   });
 }
 
 export const RAIL = { h: 112 };
 
-// A glass railing with steel posts and a handrail. Origin: the base line, left edge.
+// A glass railing standing on the slab's walkway strip: a steel base channel with a lit top,
+// glass panels with a visible green edge, tubular posts on base plates and a round handrail.
+// Origin: the base line, left edge.
 export function glassRailTexture(scene: Phaser.Scene): string {
-  return paintTexture(scene, 'roof-rail', W, RAIL.h + 10, (ctx) => {
+  return paintTexture(scene, 'roof-rail', W, RAIL.h + 14, (ctx) => {
     const base = RAIL.h;
     const top = base - 70;
+    const channelTop = base - 10;
+    // Shadow of the whole railing on the walkway strip (light from the top left: it falls right).
+    ctx.fillStyle = 'rgba(40,30,20,0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, base - 4);
+    ctx.lineTo(W, base - 4);
+    ctx.lineTo(W, base + 10);
+    ctx.lineTo(10, base + 10);
+    ctx.closePath();
+    ctx.fill();
     for (let x = 0; x < W; x += 180) {
-      // A glass panel between two posts.
+      // A glass panel between two posts: thin tint, a bright edge on the left, a dark green edge
+      // along the bottom and a diagonal reflection.
       ctx.fillStyle = hGradient(ctx, x, x + 180, [
-        [0, 'rgba(190,225,240,0.28)'],
-        [0.3, 'rgba(235,248,255,0.45)'],
+        [0, 'rgba(190,225,240,0.3)'],
+        [0.3, 'rgba(235,248,255,0.46)'],
         [0.4, 'rgba(190,225,240,0.2)'],
-        [1, 'rgba(160,205,225,0.3)'],
+        [1, 'rgba(160,205,225,0.32)'],
       ]);
-      ctx.fillRect(x + 6, top + 6, 168, base - top - 14);
+      ctx.fillRect(x + 7, top + 6, 166, channelTop - top - 6);
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.beginPath();
       ctx.moveTo(x + 30, top + 6);
-      ctx.lineTo(x + 52, top + 6);
-      ctx.lineTo(x + 20, base - 8);
-      ctx.lineTo(x + 8, base - 8);
+      ctx.lineTo(x + 56, top + 6);
+      ctx.lineTo(x + 24, channelTop);
+      ctx.lineTo(x + 8, channelTop);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x + 6, top + 6, 168, base - top - 14);
+      ctx.fillStyle = 'rgba(60,130,120,0.55)';
+      ctx.fillRect(x + 7, channelTop - 3, 166, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillRect(x + 7, top + 6, 166, 1.5);
+      ctx.fillRect(x + 7, top + 6, 1.5, channelTop - top - 6);
+      ctx.fillStyle = 'rgba(40,90,90,0.4)';
+      ctx.fillRect(x + 171, top + 6, 2, channelTop - top - 6);
+      // Clamps holding the glass to the channel.
+      ctx.fillStyle = '#9aa2a9';
+      ctx.fillRect(x + 40, channelTop - 8, 6, 8);
+      ctx.fillRect(x + 134, channelTop - 8, 6, 8);
     }
+    // Base channel: a steel rail with a lit top face and a shaded front.
+    ctx.fillStyle = vGradient(ctx, channelTop, base, [
+      [0, '#e4e8eb'],
+      [0.25, '#aab2b8'],
+      [1, '#545b62'],
+    ]);
+    ctx.fillRect(0, channelTop, W, base - channelTop);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillRect(0, channelTop, W, 1.5);
     for (let x = 0; x <= W; x += 180) {
-      ctx.fillStyle = hGradient(ctx, x - 5, x + 5, [
-        [0, '#5c636b'],
-        [0.5, '#d4dade'],
-        [1, '#4a5057'],
+      // Base plate with two bolts, then the tubular post: lit left, dark right.
+      ctx.fillStyle = vGradient(ctx, base - 5, base + 3, [
+        [0, '#dfe4e8'],
+        [1, '#69717a'],
       ]);
-      roundRect(ctx, x - 5, top - 2, 10, base - top + 6, 3);
+      roundRect(ctx, x - 11, base - 5, 22, 8, 2);
+      ctx.fill();
+      ctx.fillStyle = '#3c4249';
+      ctx.fillRect(x - 8, base - 2, 2, 2);
+      ctx.fillRect(x + 6, base - 2, 2, 2);
+      ctx.fillStyle = hGradient(ctx, x - 5, x + 5, [
+        [0, '#8c949b'],
+        [0.3, '#eef1f3'],
+        [0.65, '#9aa2a9'],
+        [1, '#454b52'],
+      ]);
+      roundRect(ctx, x - 5, top - 4, 10, base - top, 4);
+      ctx.fill();
+      // Post cap.
+      ctx.fillStyle = '#f4f6f7';
+      ellipse(ctx, x, top - 5, 5.5, 2.5);
       ctx.fill();
     }
-    // Handrail and the shadow the posts throw.
-    ctx.fillStyle = vGradient(ctx, top - 6, top + 4, [
-      [0, '#e6eaed'],
-      [1, '#7e868d'],
+    // Round handrail: a lit upper half and a dark lower half, with a highlight along the top.
+    ctx.fillStyle = vGradient(ctx, top - 8, top + 5, [
+      [0, '#f3f5f6'],
+      [0.4, '#c3c9ce'],
+      [1, '#59616a'],
     ]);
-    roundRect(ctx, 0, top - 6, W, 10, 5);
+    roundRect(ctx, 0, top - 8, W, 12, 6);
     ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, base + 2, W, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(0, top - 6, W, 1.5);
+    // Shadow the handrail throws on the glass.
+    ctx.fillStyle = 'rgba(20,50,50,0.18)';
+    ctx.fillRect(0, top + 4, W, 3);
   });
 }
 
 export const LIGHTS = { top: ROOF.deckTop - 160, bottom: ROOF.deckTop + 8 };
 
-// Posts across the back of the deck with strings of warm bulbs. World y from LIGHTS.top.
+// Wooden posts across the back of the deck with two strings of warm bulbs hanging in catenaries:
+// a wire, short drop cords, dark sockets and glass bulbs with a bright filament. The glow layer
+// repeats the bulbs as soft halos (shown after dusk). World y from LIGHTS.top.
 export function stringLightsTexture(scene: Phaser.Scene, glow: boolean): string {
-  return paintTexture(scene, glow ? 'roof-lights-glow' : 'roof-lights', W, LIGHTS.bottom - LIGHTS.top + 40, (ctx) => {
+  return paintTexture(scene, glow ? 'roof-lights-glow2' : 'roof-lights2', W, LIGHTS.bottom - LIGHTS.top + 40, (ctx) => {
     ctx.translate(0, -LIGHTS.top);
     const posts = [24, 540, 1056];
     const topY = LIGHTS.top + 20;
     if (!glow) {
       posts.forEach((x) => {
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ellipse(ctx, x + 4, LIGHTS.bottom, 16, 4);
+        // Shadow on the deck (it falls to the right), a base plate, the post and a capped top.
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ellipse(ctx, x + 9, LIGHTS.bottom, 22, 4.5);
         ctx.fill();
-        ctx.fillStyle = hGradient(ctx, x - 5, x + 5, [
-          [0, '#4a2f1a'],
-          [0.5, '#9a6a3c'],
-          [1, '#3a2312'],
-        ]);
-        ctx.fillRect(x - 5, topY, 10, LIGHTS.bottom - topY);
         ctx.fillStyle = '#2a2018';
-        ctx.fillRect(x - 8, topY - 4, 16, 6);
+        ctx.fillRect(x - 10, LIGHTS.bottom - 6, 20, 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(x - 10, LIGHTS.bottom - 6, 20, 1.5);
+        ctx.fillStyle = hGradient(ctx, x - 5.5, x + 5.5, [
+          [0, '#5a3a20'],
+          [0.35, '#b07c48'],
+          [1, '#33200f'],
+        ]);
+        ctx.fillRect(x - 5, topY, 10, LIGHTS.bottom - topY - 5);
+        ctx.fillStyle = 'rgba(40,20,5,0.25)';
+        for (let y = topY + 20; y < LIGHTS.bottom - 10; y += 26) ctx.fillRect(x - 5, y, 10, 1);
+        ctx.fillStyle = hGradient(ctx, x - 8, x + 8, [
+          [0, '#3a2a1c'],
+          [0.4, '#6a4a2c'],
+          [1, '#241810'],
+        ]);
+        roundRect(ctx, x - 8, topY - 6, 16, 8, 2);
+        ctx.fill();
+        // Eye bolt where the wire is fixed.
+        ctx.strokeStyle = '#2a2a2a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, topY - 8, 2.5, 0, Math.PI * 2);
+        ctx.stroke();
       });
     }
-    // Two strings between the posts, each hanging in a curve.
     const strings: [number, number, number][] = [
       [posts[0], posts[1], 34],
       [posts[1], posts[2], 34],
     ];
-    strings.forEach(([x0, x1, sag], s) => {
-      const bulbs = 15;
+    const bulbs = 15;
+    strings.forEach(([x0, x1, sag]) => {
+      const wireY = (t: number) => topY + sag * 4 * t * (1 - t);
       if (!glow) {
-        ctx.strokeStyle = '#2a2a2a';
+        ctx.strokeStyle = '#26262a';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(x0, topY);
         ctx.quadraticCurveTo((x0 + x1) / 2, topY + sag * 2, x1, topY);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x0, topY - 1);
+        ctx.quadraticCurveTo((x0 + x1) / 2, topY + sag * 2 - 1, x1, topY - 1);
+        ctx.stroke();
       }
       for (let i = 1; i < bulbs; i++) {
         const t = i / bulbs;
         const x = x0 + (x1 - x0) * t;
-        const y = topY + sag * 2 * t * (1 - t) * 2 + (s === 0 ? 0 : 0);
+        const y = wireY(t);
         if (glow) {
-          ctx.fillStyle = radial(ctx, x, y + 8, 0, 34, [
-            [0, rgba(WARM, 0.75)],
+          ctx.fillStyle = radial(ctx, x, y + 11, 0, 38, [
+            [0, rgba(WARM, 0.8)],
+            [0.4, rgba(WARM, 0.28)],
             [1, rgba(WARM, 0)],
           ]);
-          ctx.fillRect(x - 34, y - 26, 68, 68);
+          ctx.fillRect(x - 38, y - 27, 76, 76);
         } else {
-          ctx.fillStyle = '#2a2a2a';
-          ctx.fillRect(x - 2, y, 4, 4);
-          ctx.fillStyle = '#fff3c4';
+          // Drop cord, socket and a glass bulb with a bright core and a small highlight.
+          ctx.strokeStyle = '#26262a';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.ellipse(x, y + 9, 4.5, 6, 0, 0, Math.PI * 2);
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + 4);
+          ctx.stroke();
+          ctx.fillStyle = hGradient(ctx, x - 2.5, x + 2.5, [
+            [0, '#6a6a6e'],
+            [1, '#1c1c1e'],
+          ]);
+          ctx.fillRect(x - 2.5, y + 3, 5, 5);
+          ctx.fillStyle = radial(
+            ctx,
+            x,
+            y + 14,
+            0.5,
+            6.5,
+            [
+              [0, '#ffffff'],
+              [0.4, '#fff1b8'],
+              [1, '#f2c55c'],
+            ],
+            x - 1.4,
+            y + 12,
+          );
+          ctx.beginPath();
+          ctx.ellipse(x, y + 13, 4.6, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(120,80,20,0.35)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.beginPath();
+          ctx.ellipse(x - 1.6, y + 11, 1.1, 1.8, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -692,56 +880,128 @@ export function stringLightsTexture(scene: Phaser.Scene, glow: boolean): string 
   });
 }
 
-// Outdoor table: a round bistro top with a cloth border, no drape. Origin: the middle of the top (80, 46).
+// Outdoor table: a round bistro top with a marble face, an iron rim and a visible edge, on a
+// tapered cast-iron pedestal. The canopy's shade lies on the deck next to it.
+// Origin: the middle of the top (130, 54).
+export const TABLE_ART = { w: 260, h: 120, ox: 130, oy: 54 };
 export function terraceTableTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `terrace-table-${theme.accent.toString(16)}`, 160, 100, (ctx) => {
-    ctx.translate(80, 46);
-    floorShadow(ctx, 6, 46, 50, 8, 0.4);
-    // Iron pedestal.
-    ctx.fillStyle = hGradient(ctx, -7, 7, [
-      [0, '#22262a'],
-      [0.45, '#5b636b'],
+  return paintTexture(scene, `terrace-table2-${theme.accent.toString(16)}`, TABLE_ART.w, TABLE_ART.h, (ctx) => {
+    ctx.translate(TABLE_ART.ox, TABLE_ART.oy);
+    // The parasol's shade: light comes from the top left, so it falls to the lower right.
+    ctx.save();
+    ctx.translate(30, 46);
+    ctx.scale(1, 0.24);
+    ctx.fillStyle = radial(ctx, 0, 0, 0, 108, [
+      [0, 'rgba(30,15,5,0.3)'],
+      [0.8, 'rgba(30,15,5,0.22)'],
+      [1, 'rgba(30,15,5,0)'],
+    ]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 108, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    floorShadow(ctx, 12, 46, 40, 7, 0.5);
+    // Pedestal base: a cast-iron disc with a thick rim.
+    ctx.fillStyle = '#16181b';
+    ellipse(ctx, 0, 46, 31, 7);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -31, 31, [
+      [0, '#3c4147'],
+      [0.35, '#6b747d'],
       [1, '#1c1f23'],
     ]);
-    ctx.fillRect(-5, 10, 10, 34);
-    ctx.fillStyle = '#2a2e33';
-    ellipse(ctx, 0, 44, 30, 6);
+    ctx.fillRect(-31, 42, 62, 4);
+    ellipse(ctx, 0, 42, 31, 6.5);
     ctx.fill();
-    ctx.fillStyle = '#3a3f45';
-    ellipse(ctx, 0, 44, 22, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ellipse(ctx, -8, 41, 14, 2.2);
     ctx.fill();
-    // Round top.
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ellipse(ctx, 2, 10, 66, 18);
-    ctx.fill();
-    ctx.fillStyle = vGradient(ctx, -10, 12, [
-      [0, '#6a4a2c'],
-      [1, '#3a2514'],
+    // Tapered column with a collar and a flare under the top.
+    ctx.fillStyle = hGradient(ctx, -9, 9, [
+      [0, '#1c1f23'],
+      [0.3, '#7b848d'],
+      [0.6, '#3a4046'],
+      [1, '#15181b'],
     ]);
-    ellipse(ctx, 0, 4, 66, 18);
+    ctx.beginPath();
+    ctx.moveTo(-11, 12);
+    ctx.lineTo(11, 12);
+    ctx.lineTo(4, 22);
+    ctx.lineTo(5, 38);
+    ctx.lineTo(10, 43);
+    ctx.lineTo(-10, 43);
+    ctx.lineTo(-5, 38);
+    ctx.lineTo(-4, 22);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = vGradient(ctx, -16, 6, [
-      [0, '#fffdf6'],
-      [1, css(0xfff8ec, -0.1)],
+    ctx.fillStyle = hGradient(ctx, -8, 8, [
+      [0, '#30353a'],
+      [0.35, '#9aa3ab'],
+      [1, '#22262a'],
     ]);
-    ellipse(ctx, 0, -2, 62, 16);
+    roundRect(ctx, -8, 26, 16, 4, 2);
     ctx.fill();
-    ctx.strokeStyle = css(theme.accent, 0, 0.9);
-    ctx.lineWidth = 4;
-    ellipse(ctx, 0, -2, 56, 13);
+    // The top's underside shade and its edge (a thick iron rim, lit on the left).
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ellipse(ctx, 3, 12, 62, 15);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -66, 66, [
+      [0, '#6a737c'],
+      [0.25, '#3c4248'],
+      [1, '#16181b'],
+    ]);
+    ctx.fillRect(-66, -2, 132, 7);
+    ellipse(ctx, 0, 5, 66, 17);
+    ctx.fill();
+    ctx.fillStyle = vGradient(ctx, -19, 15, [
+      [0, '#8a929a'],
+      [1, '#2c3136'],
+    ]);
+    ellipse(ctx, 0, -2, 66, 17);
+    ctx.fill();
+    // Marble face with a soft sheen from the upper left.
+    ctx.fillStyle = radial(
+      ctx,
+      0,
+      -2,
+      4,
+      62,
+      [
+        [0, '#fffdf8'],
+        [0.7, '#ece5d6'],
+        [1, '#cfc6b4'],
+      ],
+      -22,
+      -8,
+    );
+    ellipse(ctx, 0, -2, 61, 15);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,110,95,0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-40, 2);
+    ctx.quadraticCurveTo(-10, -6, 30, -2);
+    ctx.moveTo(-20, 6);
+    ctx.quadraticCurveTo(10, 2, 46, 4);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ellipse(ctx, -22, -9, 18, 3);
+    ctx.strokeStyle = css(theme.accent, 0, 0.9);
+    ctx.lineWidth = 3;
+    ellipse(ctx, 0, -2, 55, 12.5);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ellipse(ctx, -24, -9, 16, 2.4);
     ctx.fill();
-    // Parasol pole going up through the middle, and a candle jar.
+    // Parasol pole going up through the middle, and a candle jar with its shadow.
     ctx.fillStyle = '#7a4f2a';
     ctx.fillRect(-2.5, -6, 5, 8);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
-    ellipse(ctx, 26, -4, 8, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ellipse(ctx, 32, -2, 9, 3);
     ctx.fill();
     ctx.fillStyle = 'rgba(160,210,230,0.75)';
     roundRect(ctx, 21, -18, 10, 13, 3);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillRect(22.5, -16, 2, 9);
     ctx.fillStyle = '#ffd34d';
     ellipse(ctx, 26, -13, 2.5, 4);
     ctx.fill();
@@ -749,169 +1009,357 @@ export function terraceTableTexture(scene: Phaser.Scene, theme: CityTheme): stri
 }
 
 // Bistro chair seen from above and turned toward the table (it faces right; the other side of the
-// table uses the flipped picture): a round cushioned seat, a wrought-iron back rising from its far
-// edge, and legs. Origin: the floor under the middle of the seat (32, 80).
+// table uses the flipped picture): tubular metal legs in perspective joined by a foot ring, a
+// round cushion with a lit top and a visible edge, and a bentwood-style metal back that rises from
+// the far edge as a double hoop with a splat. Origin: the floor under the middle of the seat (32, 80).
 export function terraceChairTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `terrace-chair-${theme.accent.toString(16)}`, 64, 92, (ctx) => {
+  return paintTexture(scene, `terrace-chair2-${theme.accent.toString(16)}`, 64, 92, (ctx) => {
     ctx.translate(32, 80);
-    floorShadow(ctx, 4, 0, 28, 7, 0.32);
-    const iron = (x0: number, x1: number) =>
-      hGradient(ctx, x0, x1, [
-        [0, '#586068'],
-        [0.5, '#2f343a'],
-        [1, '#1c1f23'],
-      ]);
-    // Legs: the far ones shorter.
-    ctx.fillStyle = iron(-20, -14);
-    ctx.fillRect(-18, -22, 4, 20);
-    ctx.fillRect(10, -26, 4, 22);
-    ctx.fillStyle = iron(-4, 2);
-    ctx.fillRect(-6, -17, 4, 18);
-    ctx.fillRect(18, -19, 4, 20);
-    // Iron back: a loop leaning over the seat's far-left edge.
-    ctx.strokeStyle = '#2f343a';
-    ctx.lineWidth = 4.5;
+    floorShadow(ctx, 6, 0, 28, 7, 0.38);
+    ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // A metal tube: a dark body with a lit streak on its upper-left side.
+    const tube = (pts: [number, number][], w: number, dark = '#23272c', lit = 'rgba(190,200,210,0.75)') => {
+      const path = (dx = 0, dy = 0) => {
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x + dx, y + dy) : ctx.lineTo(x + dx, y + dy)));
+      };
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = w;
+      path();
+      ctx.stroke();
+      ctx.strokeStyle = lit;
+      ctx.lineWidth = Math.max(0.8, w * 0.32);
+      path(-w * 0.22, -w * 0.1);
+      ctx.stroke();
+    };
+    // Far legs (thinner, darker, standing higher up the floor), then the foot ring, then the
+    // near legs in front of it.
+    tube(
+      [
+        [-15, -19],
+        [-18, -3],
+      ],
+      2.8,
+      '#16191c',
+      'rgba(120,128,136,0.5)',
+    );
+    tube(
+      [
+        [13, -22],
+        [16, -6],
+      ],
+      2.8,
+      '#16191c',
+      'rgba(120,128,136,0.5)',
+    );
+    ctx.strokeStyle = '#2a2f34';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(-24, -24);
-    ctx.lineTo(-27, -62);
-    ctx.quadraticCurveTo(-24, -80, -8, -76);
-    ctx.quadraticCurveTo(-2, -60, -4, -28);
+    ctx.ellipse(1, -7, 21, 5.5, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(170,180,190,0.6)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.ellipse(0.5, -7.8, 20, 5, 0, Math.PI * 1.05, Math.PI * 1.75);
+    ctx.stroke();
+    tube(
+      [
+        [-6, -15],
+        [-9, 0],
+      ],
+      3.6,
+    );
+    tube(
+      [
+        [19, -16],
+        [22, -1],
+      ],
+      3.6,
+    );
+    // Back: a double hoop leaning over the far-left edge (the far upright is a shade darker and
+    // shorter, which gives the back its width), with a splat between the hoops.
+    tube(
+      [
+        [-21, -26],
+        [-25, -52],
+        [-24, -66],
+        [-17, -77],
+        [-9, -76],
+        [-5, -66],
+        [-5, -48],
+        [-8, -27],
+      ],
+      4.8,
+      '#16191c',
+      'rgba(120,128,136,0.45)',
+    );
+    tube(
+      [
+        [-23, -26],
+        [-27, -52],
+        [-26, -68],
+        [-19, -80],
+        [-11, -79],
+        [-7, -68],
+        [-7, -50],
+        [-10, -27],
+      ],
+      4.8,
+    );
+    tube(
+      [
+        [-16, -30],
+        [-17, -52],
+        [-15, -66],
+      ],
+      2.2,
+      '#3a4046',
+      'rgba(200,208,216,0.7)',
+    );
+    ctx.strokeStyle = '#3a4046';
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#586068';
     ctx.beginPath();
-    ctx.moveTo(-22, -34);
-    ctx.quadraticCurveTo(-20, -56, -14, -44);
-    ctx.quadraticCurveTo(-10, -58, -8, -36);
+    ctx.moveTo(-24, -44);
+    ctx.quadraticCurveTo(-16, -50, -8, -44);
     ctx.stroke();
-    // Cushioned round seat in the accent color, with a lit edge on the left.
-    ctx.fillStyle = css(theme.accent, -0.35);
-    ellipse(ctx, 0, -17, 27, 10);
+    // Cushion: shaded underside, a thick edge (lit left, dark right), then the top face with a
+    // sheen from the upper left, piping and a button.
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(1, -14, 27, 9.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = hGradient(ctx, -26, 26, [
-      [0, css(theme.accent, 0.3)],
-      [1, css(theme.accent, -0.12)],
+      [0, css(theme.accent, 0.05)],
+      [0.55, css(theme.accent, -0.3)],
+      [1, css(theme.accent, -0.55)],
     ]);
-    ellipse(ctx, 0, -21, 26, 9.5);
+    ctx.fillRect(-26, -22, 52, 7);
+    ctx.beginPath();
+    ctx.ellipse(0, -15, 26, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillStyle = radial(
+      ctx,
+      0,
+      -22,
+      1,
+      28,
+      [
+        [0, css(theme.accent, 0.5)],
+        [0.6, css(theme.accent, 0.08)],
+        [1, css(theme.accent, -0.28)],
+      ],
+      -8,
+      -25,
+    );
+    ctx.beginPath();
+    ctx.ellipse(0, -22, 26, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = css(theme.accent, -0.35);
     ctx.lineWidth = 1.2;
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -23, 22, 7, 0, Math.PI * 1.05, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.fillStyle = css(theme.accent, -0.4);
+    ctx.beginPath();
+    ctx.ellipse(0, -22, 1.8, 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
   });
 }
 
 export const PARASOL = { w: 190, h: 200, ox: 95, oy: 196 };
 
-// A parasol in the city's accent color with scalloped edges. Origin: where the pole meets the
+// A parasol: a dome of eight fabric gores alternating the city's accent color and cream, each
+// shaded by where it faces (lit on the upper left), sewn ribs running to the scalloped rim, a
+// shaded underside lip and a turned wooden pole with a finial. Origin: where the pole meets the
 // table (the canopy is about 150 above it).
 export function parasolTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `terrace-parasol-${theme.accent.toString(16)}`, PARASOL.w, PARASOL.h, (ctx) => {
+  return paintTexture(scene, `terrace-parasol2-${theme.accent.toString(16)}`, PARASOL.w, PARASOL.h, (ctx) => {
     ctx.translate(PARASOL.ox, PARASOL.oy);
     // Pole.
-    ctx.fillStyle = hGradient(ctx, -3, 3, [
-      [0, '#7a5a3a'],
-      [0.5, '#d9b88a'],
-      [1, '#6a4a2a'],
+    ctx.fillStyle = hGradient(ctx, -3.5, 3.5, [
+      [0, '#6a4a2a'],
+      [0.35, '#e3c597'],
+      [1, '#5c3f22'],
     ]);
-    ctx.fillRect(-2.5, -150, 5, 148);
-    // Canopy: a shallow dome with a scalloped edge, striped in two tones.
+    ctx.fillRect(-3, -150, 6, 148);
     const rx = 82;
     const edgeY = -124;
-    const topY = -186;
-    const shape = () => {
-      ctx.beginPath();
-      ctx.moveTo(-rx, edgeY);
-      ctx.quadraticCurveTo(0, topY - 28, rx, edgeY);
-      const scallops = 6;
-      for (let i = 0; i < scallops; i++) {
-        const x0 = rx - (i * 2 * rx) / scallops;
-        const x1 = rx - ((i + 1) * 2 * rx) / scallops;
-        ctx.quadraticCurveTo((x0 + x1) / 2, edgeY + 16, x1, edgeY);
-      }
-      ctx.closePath();
+    const apexY = -176;
+    const gores = 8;
+    // Rim points: the front of the canopy hangs lower than its sides.
+    const rim = (i: number): [number, number] => {
+      const x = -rx + (i * 2 * rx) / gores;
+      return [x, edgeY + 12 * Math.sqrt(Math.max(0, 1 - (x / rx) * (x / rx)))];
     };
-    shape();
-    ctx.fillStyle = css(theme.accent, 0.05);
+    // Underside lip: a darker band under the rim, so the canopy has a hollow beneath it.
+    ctx.fillStyle = 'rgba(40,15,5,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(-rx + 2, edgeY + 2);
+    ctx.quadraticCurveTo(0, edgeY + 34, rx - 2, edgeY + 2);
+    ctx.quadraticCurveTo(0, edgeY + 20, -rx + 2, edgeY + 2);
+    ctx.closePath();
     ctx.fill();
-    ctx.save();
-    shape();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(255,248,236,0.9)';
-    for (let i = -3; i < 3; i += 2) {
+    for (let i = 0; i < gores; i++) {
+      const [x0, y0] = rim(i);
+      const [x1, y1] = rim(i + 1);
+      const mid = (i + 0.5) / gores;
+      // Each gore bulges outward a little: the dome.
+      const bulgeL = i < gores / 2 ? 14 : 4;
+      const bulgeR = i < gores / 2 ? -4 : -14;
+      const light = 0.2 - mid * 0.5;
+      const base = i % 2 === 0 ? theme.accent : 0xfff6e8;
       ctx.beginPath();
-      ctx.moveTo(0, topY - 8);
-      ctx.lineTo((i * rx) / 3, edgeY + 20);
-      ctx.lineTo(((i + 1) * rx) / 3, edgeY + 20);
+      ctx.moveTo(0, apexY);
+      ctx.quadraticCurveTo(x0 * 0.55 - bulgeL, (apexY + y0) / 2 - 10, x0, y0);
+      // Scalloped hem between two rim points.
+      ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) + 15, x1, y1);
+      ctx.quadraticCurveTo(x1 * 0.55 - bulgeR, (apexY + y1) / 2 - 10, 0, apexY);
+      ctx.closePath();
+      ctx.fillStyle = css(base, i % 2 === 0 ? light * 0.8 : light);
+      ctx.fill();
+      // Fabric shading: darker toward the hem and the right, a sheen near the top.
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = vGradient(ctx, apexY, edgeY + 20, [
+        [0, 'rgba(255,255,255,0.22)'],
+        [0.45, 'rgba(255,255,255,0)'],
+        [1, 'rgba(50,15,0,0.3)'],
+      ]);
+      ctx.fillRect(-rx, apexY, rx * 2, 120);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.moveTo(0, apexY + 4);
+      ctx.lineTo(x0 * 0.5 + (x1 - x0) * 0.3, edgeY);
+      ctx.lineTo(x0 * 0.5 + (x1 - x0) * 0.5, edgeY);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
-    ctx.fillStyle = vGradient(ctx, topY - 20, edgeY + 16, [
-      [0, 'rgba(255,255,255,0.28)'],
-      [0.5, 'rgba(255,255,255,0)'],
-      [1, 'rgba(40,10,0,0.28)'],
+    // Ribs along the seams and little tips where they meet the rim.
+    ctx.strokeStyle = 'rgba(60,25,10,0.4)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i <= gores; i++) {
+      const [x, y] = rim(i);
+      ctx.beginPath();
+      ctx.moveTo(0, apexY);
+      ctx.quadraticCurveTo(x * 0.55 - (i < gores / 2 ? 10 : -10), (apexY + y) / 2 - 10, x, y);
+      ctx.stroke();
+      ctx.fillStyle = '#d9b88a';
+      ctx.beginPath();
+      ctx.arc(x, y + 1, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Finial.
+    ctx.fillStyle = hGradient(ctx, -4, 4, [
+      [0, '#f1d9ae'],
+      [1, '#8a6a3c'],
     ]);
-    ctx.fillRect(-rx, topY - 30, rx * 2, 80);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(60,25,10,0.35)';
-    ctx.lineWidth = 1.5;
-    shape();
-    ctx.stroke();
-    ctx.fillStyle = '#d9b88a';
     ctx.beginPath();
-    ctx.arc(0, topY - 18, 4, 0, Math.PI * 2);
+    ctx.moveTo(-3, apexY + 2);
+    ctx.lineTo(3, apexY + 2);
+    ctx.lineTo(0, apexY - 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, apexY - 12, 3.2, 0, Math.PI * 2);
     ctx.fill();
   });
 }
 
-// A long wooden planter with shrubs and flowers. Origin: the middle of its base (60, 100).
+// A long wooden planter: a boxed trough on feet with a rim, planks, soil and leafy shrubs with
+// flowers. Origin: the middle of its base (60, 100).
 export function terracePlanterTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `terrace-planter-${theme.accent.toString(16)}`, 120, 112, (ctx) => {
+  return paintTexture(scene, `terrace-planter2-${theme.accent.toString(16)}`, 120, 112, (ctx) => {
     ctx.translate(60, 100);
     const random = seeded(theme.accent);
-    floorShadow(ctx, 4, 0, 56, 8, 0.4);
-    // Shrubs.
-    for (let i = 0; i < 16; i++) {
-      const x = -42 + random() * 84;
-      const r = 14 + random() * 14;
-      const y = -52 - random() * 28;
-      ctx.fillStyle = radial(ctx, x - 4, y - 4, 1, r, [
-        [0, '#7fcf5d'],
-        [1, '#2e6a28'],
-      ]);
+    floorShadow(ctx, 8, 0, 58, 8, 0.45);
+    // Soil, seen from above the rim.
+    ctx.fillStyle = vGradient(ctx, -64, -50, [
+      [0, '#3a2616'],
+      [1, '#2a1a0e'],
+    ]);
+    roundRect(ctx, -49, -64, 98, 16, 6);
+    ctx.fill();
+    // Shrubs: clumps with a lit upper left and a dark core, plus leaf specks.
+    for (let i = 0; i < 26; i++) {
+      const x = -44 + random() * 88;
+      const r = 11 + random() * 13;
+      const y = -54 - random() * 26;
+      ctx.fillStyle = radial(
+        ctx,
+        x,
+        y,
+        1,
+        r,
+        [
+          [0, '#9be06f'],
+          [0.55, '#4d9a38'],
+          [1, '#235a22'],
+        ],
+        x - r * 0.35,
+        y - r * 0.4,
+      );
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      for (let l = 0; l < 3; l++) {
+        ctx.fillStyle = random() < 0.5 ? 'rgba(190,255,150,0.6)' : 'rgba(20,70,20,0.6)';
+        ellipse(ctx, x + (random() - 0.5) * r * 1.4, y + (random() - 0.5) * r * 1.2, 2.4, 1.5);
+        ctx.fill();
+      }
     }
     for (let i = 0; i < 9; i++) {
       const x = -44 + random() * 88;
-      const y = -52 - random() * 44;
-      ctx.fillStyle = i % 2 === 0 ? css(theme.accent, 0.2) : '#ffd34d';
+      const y = -54 - random() * 44;
+      ctx.fillStyle = radial(ctx, x - 1.5, y - 1.5, 0.5, 6, [
+        [0, i % 2 === 0 ? css(theme.accent, 0.5) : '#fff0a0'],
+        [1, i % 2 === 0 ? css(theme.accent, -0.1) : '#e8b020'],
+      ]);
       ctx.beginPath();
       ctx.arc(x, y, 5.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.beginPath();
-      ctx.arc(x - 1.5, y - 1.5, 2, 0, Math.PI * 2);
-      ctx.fill();
     }
-    // Box.
-    ctx.fillStyle = vGradient(ctx, -52, 0, [
-      [0, '#a8743f'],
-      [1, '#5e3b1d'],
+    // Feet.
+    ctx.fillStyle = '#3a2412';
+    ctx.fillRect(-46, -3, 9, 5);
+    ctx.fillRect(37, -3, 9, 5);
+    // Front face: planks with dark gaps, lit on the left, shaded on the right.
+    ctx.fillStyle = hGradient(ctx, -52, 52, [
+      [0, '#c08a52'],
+      [0.5, '#a06c38'],
+      [1, '#6a4223'],
     ]);
-    roundRect(ctx, -52, -52, 104, 52, 5);
+    roundRect(ctx, -52, -52, 104, 50, 4);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(40,20,5,0.35)';
-    ctx.lineWidth = 1.5;
-    for (let x = -26; x < 52; x += 26) {
-      ctx.beginPath();
-      ctx.moveTo(x, -50);
-      ctx.lineTo(x, -2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255,230,190,0.3)';
-    ctx.fillRect(-50, -50, 100, 3);
+    ctx.fillStyle = 'rgba(40,20,5,0.4)';
+    for (let y = -38; y < -4; y += 12) ctx.fillRect(-52, y, 104, 1.6);
+    ctx.fillStyle = 'rgba(255,230,190,0.18)';
+    for (let y = -37; y < -4; y += 12) ctx.fillRect(-52, y + 1.6, 104, 1);
+    // Corner posts and the rim with a lit top edge and a shadow under it.
+    ctx.fillStyle = hGradient(ctx, -53, -45, [
+      [0, '#8a5c32'],
+      [1, '#c79a63'],
+    ]);
+    ctx.fillRect(-53, -52, 8, 52);
+    ctx.fillStyle = hGradient(ctx, 45, 53, [
+      [0, '#6a4223'],
+      [1, '#3e2512'],
+    ]);
+    ctx.fillRect(45, -52, 8, 52);
+    ctx.fillStyle = vGradient(ctx, -58, -48, [
+      [0, '#d6a66c'],
+      [1, '#a26f3b'],
+    ]);
+    roundRect(ctx, -55, -58, 110, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,210,0.6)';
+    ctx.fillRect(-53, -57, 106, 1.5);
+    ctx.fillStyle = 'rgba(20,8,0,0.35)';
+    ctx.fillRect(-48, -48, 96, 4);
   });
 }
 
@@ -930,6 +1378,19 @@ export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
     ]);
     roundRect(ctx, -104, -200, 208, 150, 6);
     ctx.fill();
+    // The shelf unit is a recess: shade under the canopy and along its left side (light from the left).
+    ctx.fillStyle = vGradient(ctx, -200, -150, [
+      [0, 'rgba(0,0,0,0.5)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    ctx.fillRect(-104, -200, 208, 50);
+    ctx.fillStyle = hGradient(ctx, -104, -80, [
+      [0, 'rgba(0,0,0,0.4)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    ctx.fillRect(-104, -200, 24, 150);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(100, -198, 3, 146);
     const colors = ['#2f8f55', '#c9a227', '#b5412c', '#d9d2c0', '#3f6fb0', '#7a4ca0'];
     [-168, -128, -88].forEach((shelfY, row) => {
       ctx.fillStyle = '#8a6240';
@@ -963,24 +1424,72 @@ export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
       ctx.closePath();
       ctx.fill();
     }
-    // Counter: stone top over a paneled front.
-    ctx.fillStyle = vGradient(ctx, -62, 0, [
-      [0, css(theme.accent, -0.28)],
-      [1, css(theme.accent, -0.5)],
+    // Counter body: a paneled front, lit on the left and shaded on the right, standing on a
+    // dark kick plate, with a brass foot rail in front.
+    ctx.fillStyle = hGradient(ctx, -112, 112, [
+      [0, css(theme.accent, -0.16)],
+      [0.5, css(theme.accent, -0.32)],
+      [1, css(theme.accent, -0.55)],
     ]);
-    roundRect(ctx, -112, -62, 224, 62, 5);
+    roundRect(ctx, -112, -64, 224, 64, 4);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 2;
-    for (let x = -100; x < 112; x += 54) ctx.strokeRect(x, -50, 46, 38);
-    ctx.fillStyle = vGradient(ctx, -74, -58, [
-      [0, '#f1ece2'],
-      [1, '#b8b0a2'],
+    for (let x = -102; x < 104; x += 52) {
+      bevelPanel(
+        ctx,
+        x,
+        -54,
+        44,
+        36,
+        hGradient(ctx, x, x + 44, [
+          [0, css(theme.accent, -0.22)],
+          [1, css(theme.accent, -0.44)],
+        ]),
+        'rgba(255,255,255,0.22)',
+        'rgba(0,0,0,0.35)',
+        2,
+        2,
+      );
+    }
+    ctx.fillStyle = '#1c1612';
+    ctx.fillRect(-112, -10, 224, 10);
+    ctx.fillStyle = vGradient(ctx, -9, -4, [
+      [0, '#f3dc9a'],
+      [0.5, '#b8902c'],
+      [1, '#6a4c10'],
     ]);
-    roundRect(ctx, -120, -74, 240, 16, 4);
+    roundRect(ctx, -118, -9, 236, 5, 2.5);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillRect(-112, -73, 224, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(-116, -4, 232, 2);
+    // Stone top in perspective: a lit top face going back, then a thick front lip.
+    ctx.fillStyle = vGradient(ctx, -86, -70, [
+      [0, '#fbf7ee'],
+      [1, '#dcd5c6'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-114, -86);
+    ctx.lineTo(114, -86);
+    ctx.lineTo(122, -70);
+    ctx.lineTo(-122, -70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,110,95,0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-70, -80);
+    ctx.quadraticCurveTo(-20, -86, 40, -78);
+    ctx.stroke();
+    ctx.fillStyle = hGradient(ctx, -122, 122, [
+      [0, '#e6dfd0'],
+      [0.5, '#c0b8a8'],
+      [1, '#8e8678'],
+    ]);
+    roundRect(ctx, -122, -70, 244, 9, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillRect(-120, -70, 240, 1.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(-120, -61, 240, 3);
     // Glasses on the counter.
     [-70, -50, 62].forEach((x) => {
       ctx.fillStyle = 'rgba(190,225,240,0.85)';
@@ -1010,30 +1519,73 @@ export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
 
 // A bar stool. Origin: the foot (22, 80).
 export function barStoolTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `roof-stool-${theme.accent.toString(16)}`, 44, 84, (ctx) => {
+  return paintTexture(scene, `roof-stool2-${theme.accent.toString(16)}`, 44, 84, (ctx) => {
     ctx.translate(22, 80);
-    floorShadow(ctx, 2, 0, 18, 4, 0.4);
-    ctx.strokeStyle = '#2f343a';
-    ctx.lineWidth = 4;
+    floorShadow(ctx, 5, 0, 20, 4, 0.45);
+    // Tubular legs: the back pair thinner and darker, the front pair lit on the left.
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#1e2226';
     ctx.beginPath();
-    ctx.moveTo(-12, -48);
-    ctx.lineTo(-16, 0);
-    ctx.moveTo(12, -48);
-    ctx.lineTo(16, 0);
-    ctx.moveTo(-14, -22);
-    ctx.lineTo(14, -22);
+    ctx.moveTo(-8, -46);
+    ctx.lineTo(-11, -4);
+    ctx.moveTo(8, -46);
+    ctx.lineTo(11, -4);
     ctx.stroke();
-    ctx.fillStyle = vGradient(ctx, -64, -44, [
-      [0, css(theme.accent, 0.2)],
-      [1, css(theme.accent, -0.2)],
+    // Foot ring.
+    ctx.strokeStyle = '#8a929a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 14, 4.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#586068';
+    ctx.beginPath();
+    ctx.moveTo(-13, -46);
+    ctx.lineTo(-17, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#2f343a';
+    ctx.beginPath();
+    ctx.moveTo(13, -46);
+    ctx.lineTo(17, 0);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-14, -44);
+    ctx.lineTo(-18, -2);
+    ctx.stroke();
+    // Cushion: a thick padded seat with a side face, top highlight and a button.
+    ctx.fillStyle = css(theme.accent, -0.4);
+    ellipse(ctx, 0, -46, 20, 7);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -20, 20, [
+      [0, css(theme.accent, 0.1)],
+      [1, css(theme.accent, -0.38)],
     ]);
-    ellipse(ctx, 0, -52, 20, 8);
+    ctx.fillRect(-20, -54, 40, 8);
+    ellipse(ctx, 0, -46, 20, 7);
     ctx.fill();
-    ctx.fillRect(-20, -52, 40, 8);
-    ellipse(ctx, 0, -44, 20, 6);
+    ctx.fillStyle = radial(
+      ctx,
+      0,
+      -54,
+      1,
+      22,
+      [
+        [0, css(theme.accent, 0.5)],
+        [1, css(theme.accent, 0.02)],
+      ],
+      -6,
+      -56,
+    );
+    ellipse(ctx, 0, -54, 20, 7.5);
     ctx.fill();
-    ctx.fillStyle = css(theme.accent, 0.3);
-    ellipse(ctx, 0, -52, 20, 7);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = css(theme.accent, -0.35);
+    ellipse(ctx, 0, -54, 1.8, 0.8);
     ctx.fill();
   });
 }
@@ -1068,17 +1620,59 @@ export function stairHeadTexture(scene: Phaser.Scene, theme: CityTheme): string 
       [1, css(theme.wall, -0.24)],
     ]);
     ctx.fillRect(-76, -150, 152, 150);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(56, -150, 20, 150);
-    // Flat roof with an overhang.
-    ctx.fillStyle = vGradient(ctx, -178, -148, [
-      [0, '#f1ece2'],
-      [1, '#b4ad9f'],
+    // Plaster grain, corner quoins (lit left, shaded right) and a stone plinth.
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.1)' : 'rgba(60,40,20,0.1)';
+      ctx.fillRect(-76 + ((i * 37) % 152), -148 + ((i * 53) % 140), 2, 1.5);
+    }
+    ctx.fillStyle = hGradient(ctx, 52, 76, [
+      [0, 'rgba(0,0,0,0.05)'],
+      [1, 'rgba(0,0,0,0.3)'],
     ]);
-    roundRect(ctx, -92, -178, 184, 30, 5);
+    ctx.fillRect(52, -150, 24, 150);
+    for (let y = -146; y < -20; y += 26) {
+      ctx.fillStyle = css(theme.wall, 0.12);
+      ctx.fillRect(-76, y, 16, 14);
+      ctx.fillStyle = css(theme.wall, -0.3);
+      ctx.fillRect(60, y + 13, 16, 14);
+    }
+    ctx.fillStyle = vGradient(ctx, -18, 0, [
+      [0, css(theme.wall, -0.12)],
+      [1, css(theme.wall, -0.4)],
+    ]);
+    ctx.fillRect(-80, -18, 160, 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-80, -18, 160, 1.5);
+    // Flat roof slab with an overhang: a lit top face, a thick fascia with a drip edge, and the
+    // shadow it throws on the wall below.
+    ctx.fillStyle = vGradient(ctx, -150, -122, [
+      [0, 'rgba(20,10,0,0.5)'],
+      [1, 'rgba(20,10,0,0)'],
+    ]);
+    ctx.fillRect(-76, -150, 152, 30);
+    ctx.fillStyle = vGradient(ctx, -192, -180, [
+      [0, '#fbf7ee'],
+      [1, '#d9d2c3'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-82, -192);
+    ctx.lineTo(82, -192);
+    ctx.lineTo(94, -178);
+    ctx.lineTo(-94, -178);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(-92, -150, 184, 4);
+    ctx.fillStyle = hGradient(ctx, -94, 94, [
+      [0, '#e9e3d6'],
+      [0.5, '#c4bdae'],
+      [1, '#8d8678'],
+    ]);
+    ctx.fillRect(-94, -178, 188, 28);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(-94, -178, 188, 1.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(-94, -153, 188, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(-94, -150, 188, 2);
     // The doorway: warm light inside and steps going down.
     const dx = -34;
     const dw = 68;
@@ -1108,6 +1702,30 @@ export function stairHeadTexture(scene: Phaser.Scene, theme: CityTheme): string 
       ctx.fillRect(dx + inset, y + 1, dw - inset * 2, 7);
     }
     ctx.restore();
+    // The wall's thickness in the opening: a shaded reveal on the left jamb, a lit one on the
+    // right, the arch's soffit and a stone threshold step.
+    ctx.fillStyle = hGradient(ctx, dx, dx + 9, [
+      [0, 'rgba(15,8,2,0.7)'],
+      [1, 'rgba(15,8,2,0)'],
+    ]);
+    ctx.fillRect(dx, -100, 9, 100);
+    ctx.fillStyle = hGradient(ctx, dx + dw - 6, dx + dw, [
+      [0, 'rgba(255,235,190,0)'],
+      [1, 'rgba(255,235,190,0.3)'],
+    ]);
+    ctx.fillRect(dx + dw - 6, -100, 6, 100);
+    ctx.strokeStyle = 'rgba(15,8,2,0.5)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, -121 + dw / 2, dw / 2 - 2, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = vGradient(ctx, -6, 4, [
+      [0, '#efe8da'],
+      [1, '#9a937f'],
+    ]);
+    ctx.fillRect(dx - 12, -6, dw + 24, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(dx - 12, -6, dw + 24, 1.5);
     // Sign above the door: a sun on a plaque.
     paintSign(ctx, 0, -146, 0.62);
   });

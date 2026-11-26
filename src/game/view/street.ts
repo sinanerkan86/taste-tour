@@ -30,8 +30,13 @@ const BIN = { x: 520, y: 1332 } as const;
 // On the far pavement, clear of the driveways and the zebra.
 const BOLLARDS = [250, 450, 640, 860];
 
+// Texture key prefix, shared with the surroundings that mirror the pavement and the front wall
+// past the world's edges.
+export const streetKey = (street: StreetTheme) => `street-${street.facadeColor.toString(16)}-${street.pavingA.toString(16)}-${street.road}`;
+export const FACADE_TEXTURE_TOP = FACADE_TOP;
+
 export function drawStreet(scene: Phaser.Scene, street: StreetTheme): void {
-  const key = `street-${street.facadeColor.toString(16)}-${street.pavingA.toString(16)}-${street.road}`;
+  const key = streetKey(street);
   const groundHeight = STREET.bottom - GROUND_TOP;
   addArt(scene, 0, GROUND_TOP, paintTexture(scene, `${key}-ground`, GAME_WIDTH, groundHeight, (ctx) => paintGround(ctx, street)), 0, 0).setDepth(
     -995,
@@ -806,11 +811,72 @@ function paintFacade(ctx: Ctx, street: StreetTheme): void {
   // Joints in the coping.
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
   for (let x = 90; x < GAME_WIDTH; x += 180) ctx.fillRect(x, FRONT.capTop, 2, faceTop - FRONT.capTop);
+  // The wall's top face is the cut of the wall seen from above: it starts a little behind the old
+  // cap line, so about 24 px of stone show between the room floor and the front lip. A dark seam
+  // and a lit back edge separate it from the floor, joints run across it, and the stone has grain.
+  const topBack = FRONT.capTop - 8;
+  ctx.fillStyle = vGradient(ctx, topBack, faceTop - 8, [
+    [0, css(street.trim, -0.12)],
+    [0.25, css(street.trim, 0.12)],
+    [1, css(street.trim, 0.26)],
+  ]);
+  ctx.fillRect(0, topBack, GAME_WIDTH, faceTop - 8 - topBack);
+  const grain = seeded(88);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = grain() < 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(60,40,20,0.14)';
+    ctx.fillRect(grain() * GAME_WIDTH, topBack + 3 + grain() * (faceTop - 8 - topBack - 3), 3, 1.2);
+  }
+  ctx.fillStyle = 'rgba(20,10,2,0.55)';
+  ctx.fillRect(0, topBack - 1, GAME_WIDTH, 2.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, topBack + 2, GAME_WIDTH, 1.2);
+  ctx.fillStyle = 'rgba(40,25,10,0.28)';
+  for (let x = 90; x < GAME_WIDTH; x += 180) ctx.fillRect(x, topBack + 2, 1.6, faceTop - 8 - topBack - 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  for (let x = 90; x < GAME_WIDTH; x += 180) ctx.fillRect(x + 1.6, topBack + 2, 1, faceTop - 8 - topBack - 2);
+
+  // Stone pilasters along the face and a plinth ledge that sticks out of it: the wall is a
+  // thick masonry body, not a painted band.
+  for (let x = 0; x < GAME_WIDTH; x += 180) {
+    const px = x === 0 ? 0 : x - 14;
+    ctx.fillStyle = hGradient(ctx, px, px + 28, [
+      [0, css(street.trim, 0.12, 0.85)],
+      [0.55, css(street.trim, -0.05, 0.7)],
+      [1, css(street.trim, -0.4, 0.8)],
+    ]);
+    ctx.fillRect(px, faceTop, 28, faceBottom - 22 - faceTop);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(px, faceTop, 1.5, faceBottom - 22 - faceTop);
+    ctx.fillStyle = 'rgba(15,8,2,0.28)';
+    ctx.fillRect(px + 28, faceTop, 7, faceBottom - 22 - faceTop);
+  }
+  ctx.fillStyle = vGradient(ctx, faceBottom - 22, faceBottom - 12, [
+    [0, css(street.trim, 0.2)],
+    [1, css(street.trim, -0.12)],
+  ]);
+  ctx.fillRect(0, faceBottom - 22, GAME_WIDTH, 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, faceBottom - 22, GAME_WIDTH, 1.5);
+  ctx.fillStyle = 'rgba(15,8,2,0.3)';
+  ctx.fillRect(0, faceBottom - 12, GAME_WIDTH, 3);
 
   paintSign(ctx);
 
-  // The doorway: cut out, then framed by two posts.
+  // The doorway: cut out, then framed by two posts. The cut shows the wall's thickness: the
+  // left jamb faces the viewer (in shade, the light comes from the left) and the coping ends.
   ctx.clearRect(DOOR_LEFT, FACADE_TOP, DOOR_WIDTH, faceBottom + 10 - FACADE_TOP);
+  ctx.fillStyle = hGradient(ctx, DOOR_LEFT, DOOR_LEFT + 12, [
+    [0, 'rgba(30,20,12,0.92)'],
+    [1, css(street.trim, -0.45, 0.9)],
+  ]);
+  ctx.fillRect(DOOR_LEFT, FRONT.capTop + 2, 12, faceBottom - FRONT.capTop - 2);
+  ctx.fillStyle = css(street.trim, 0.2);
+  ctx.fillRect(DOOR_LEFT, FRONT.capTop, 12, faceTop - 8 - FRONT.capTop);
+  ctx.fillStyle = hGradient(ctx, DOOR_RIGHT - 5, DOOR_RIGHT, [
+    [0, 'rgba(15,8,2,0)'],
+    [1, 'rgba(15,8,2,0.35)'],
+  ]);
+  ctx.fillRect(DOOR_RIGHT - 5, FRONT.capTop + 2, 5, faceBottom - FRONT.capTop - 2);
   [DOOR_LEFT - POST, DOOR_RIGHT].forEach((x) => paintPost(ctx, x, street));
 }
 
@@ -993,22 +1059,67 @@ function paintSign(ctx: Ctx): void {
     ]);
     ctx.fillRect(x - 110, top - 20, 220, h + 40);
   });
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  roundRect(ctx, left + 4, top + 5, right - left, h, 6);
+  // The board is a box standing proud of the wall: a soft shadow on the wall (down and right,
+  // the light comes from the top left), a lit top face, a bevelled gold frame and a recessed panel.
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,5,0,0.55)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetX = 6;
+  ctx.shadowOffsetY = 9;
+  ctx.fillStyle = '#7a5a1c';
+  roundRect(ctx, left, top, right - left, h, 6);
   ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = vGradient(ctx, top - 8, top, [
+    [0, '#f4dc98'],
+    [1, '#c79b3a'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(left + 8, top - 8);
+  ctx.lineTo(right - 4, top - 8);
+  ctx.lineTo(right, top);
+  ctx.lineTo(left, top);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillRect(left + 8, top - 8, right - left - 12, 1.5);
   ctx.fillStyle = vGradient(ctx, top, bottom, [
-    [0, '#d9b25a'],
+    [0, '#e6c36c'],
     [0.5, '#a8812e'],
-    [1, '#7a5a1c'],
+    [1, '#6a4c14'],
   ]);
   roundRect(ctx, left, top, right - left, h, 6);
   ctx.fill();
-  ctx.fillStyle = vGradient(ctx, top + 4, bottom - 4, [
+  ctx.fillStyle = 'rgba(255,245,200,0.6)';
+  ctx.fillRect(left + 3, top + 1, right - left - 6, 1.5);
+  ctx.fillRect(left + 1, top + 3, 1.5, h - 6);
+  ctx.fillStyle = vGradient(ctx, top + 5, bottom - 5, [
     [0, '#3a2a20'],
     [1, '#22170f'],
   ]);
-  roundRect(ctx, left + 4, top + 4, right - left - 8, h - 8, 4);
+  roundRect(ctx, left + 5, top + 5, right - left - 10, h - 10, 4);
   ctx.fill();
+  // Inset: the frame's lip shades the panel on its top and left sides.
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(left + 6, top + 6, right - left - 12, 4);
+  ctx.fillRect(left + 6, top + 6, 4, h - 12);
+  ctx.fillStyle = 'rgba(255,230,170,0.25)';
+  ctx.fillRect(left + 7, bottom - 7, right - left - 14, 1.5);
+  // Rivets in the corners.
+  [
+    [left + 3, top + 3],
+    [right - 3, top + 3],
+    [left + 3, bottom - 3],
+    [right - 3, bottom - 3],
+  ].forEach(([rx, ry]) => {
+    ctx.fillStyle = radial(ctx, rx - 0.6, ry - 0.6, 0, 2.6, [
+      [0, '#fff3c4'],
+      [1, '#7a5a1c'],
+    ]);
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  });
   // Emblem: the app icon's globe in a red medallion.
   const ex = left + 34;
   const ey = top + h / 2;
@@ -1045,28 +1156,81 @@ function paintSign(ctx: Ctx): void {
     [1, '#b8862b'],
   ]);
   ctx.fillText('TASTE TOUR', textX, ey + 1);
-  // Lamps on goosenecks over the board.
+  // Lamps on goosenecks over the board, as small fixtures: a flange bolted to the coping, a
+  // tubular neck, a conical shade (lit on the left) and the bulb glowing in its mouth.
   [left + 70, right - 70].forEach((x) => {
-    ctx.strokeStyle = '#2b2b2b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, FRONT.capTop + 6);
-    ctx.quadraticCurveTo(x, FRONT.capTop - 18, x + 14, FRONT.capTop - 16);
+    const baseY = FRONT.capTop + 8;
+    const rimX = x + 15;
+    const rimY = FRONT.capTop - 9;
+    ctx.fillStyle = 'rgba(15,8,2,0.4)';
+    ellipse(ctx, x + 7, baseY + 2, 12, 3.5);
+    ctx.fill();
+    ctx.fillStyle = '#1c1c1e';
+    ellipse(ctx, x, baseY + 1.5, 9, 3);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, x - 9, x + 9, [
+      [0, '#6a6e74'],
+      [0.4, '#3a3d42'],
+      [1, '#1c1d20'],
+    ]);
+    ctx.fillRect(x - 9, baseY - 1, 18, 3);
+    ellipse(ctx, x, baseY - 1, 9, 3);
+    ctx.fill();
+    ctx.fillStyle = '#9aa0a6';
+    ellipse(ctx, x - 4, baseY - 1, 1.2, 0.8);
+    ctx.fill();
+    ellipse(ctx, x + 4, baseY - 1, 1.2, 0.8);
+    ctx.fill();
+    // Neck: a dark tube with a lit streak.
+    const neck = (dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, baseY - 2 + dy);
+      ctx.lineTo(x + dx, FRONT.capTop - 16 + dy);
+      ctx.quadraticCurveTo(x + dx, FRONT.capTop - 30 + dy, rimX + dx, FRONT.capTop - 27 + dy);
+    };
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1d1e21';
+    ctx.lineWidth = 4;
+    neck(0, 0);
     ctx.stroke();
-    ctx.fillStyle = vGradient(ctx, FRONT.capTop - 24, FRONT.capTop - 6, [
-      [0, '#4a4a4a'],
-      [1, '#1c1c1c'],
+    ctx.strokeStyle = 'rgba(190,196,204,0.8)';
+    ctx.lineWidth = 1.2;
+    neck(-1, -0.4);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    // Shade: a cone, lit on the left and dark on the right, with a cap on top.
+    ctx.fillStyle = hGradient(ctx, rimX - 13, rimX + 13, [
+      [0, '#7b8088'],
+      [0.35, '#3d4046'],
+      [1, '#141517'],
     ]);
     ctx.beginPath();
-    ctx.moveTo(x + 6, FRONT.capTop - 22);
-    ctx.lineTo(x + 24, FRONT.capTop - 18);
-    ctx.lineTo(x + 26, FRONT.capTop - 6);
-    ctx.lineTo(x + 4, FRONT.capTop - 10);
+    ctx.moveTo(rimX - 5, FRONT.capTop - 27);
+    ctx.lineTo(rimX + 5, FRONT.capTop - 27);
+    ctx.lineTo(rimX + 13, rimY);
+    ctx.lineTo(rimX - 13, rimY);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,240,200,0.9)';
-    ellipse(ctx, x + 15, FRONT.capTop - 8, 10, 3);
+    ctx.fillStyle = '#26282c';
+    ellipse(ctx, rimX, FRONT.capTop - 27, 5, 1.6);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(rimX - 8, FRONT.capTop - 24, 1.4, 12);
+    // The mouth: warm inside, the bulb bright in the middle.
+    ctx.fillStyle = '#4a3a22';
+    ellipse(ctx, rimX, rimY, 13, 3.6);
+    ctx.fill();
+    ctx.fillStyle = radial(ctx, rimX, rimY + 0.5, 0, 11, [
+      [0, 'rgba(255,252,230,1)'],
+      [0.5, 'rgba(255,226,150,0.95)'],
+      [1, 'rgba(255,190,100,0.7)'],
+    ]);
+    ellipse(ctx, rimX, rimY + 0.4, 11, 2.8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 0.8;
+    ellipse(ctx, rimX, rimY, 13, 3.6);
+    ctx.stroke();
   });
 }
 

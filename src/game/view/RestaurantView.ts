@@ -42,6 +42,7 @@ import {
   type Point,
 } from './layout';
 import { drawStreet } from './street';
+import { type Surroundings, drawSurroundings } from './surroundings';
 import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
@@ -318,6 +319,7 @@ export class RestaurantView {
   private flow: Flow | null = null;
   private readonly streetLife: StreetLife;
   private readonly lot: ParkingLot;
+  private readonly surroundings: Surroundings;
   private readonly busStop: BusStop;
   private readonly daylight: DayLight;
   private lamps = 0;
@@ -339,6 +341,7 @@ export class RestaurantView {
       removePerson: (person) => this.removePerson(person),
       onArrived: (person) => void this.runCustomer(person),
     });
+    this.surroundings = drawSurroundings(scene, theme, theme.street, this.lot.direction);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
       addPerson: (person) => this.addPerson(person),
@@ -371,6 +374,7 @@ export class RestaurantView {
     this.syncStaff(this.flow);
     this.syncDelivery(this.flow, wasStarted);
     this.lot.sync(state.parking.level, state.parking.valet, wasStarted);
+    this.surroundings.setLotClosed(state.parking.level <= 0, wasStarted);
     this.busStop.sync(state.busStopLevel, wasStarted);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
     this.deliveryCredit = Math.min(this.deliveryCredit + (this.flow.deliveryRate * delta) / 1000, 1.5);

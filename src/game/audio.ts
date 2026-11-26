@@ -8,6 +8,7 @@ export type Sfx = 'tap' | 'coin' | 'buy' | 'unlock' | 'celebrate' | 'click' | 'v
 
 const SFX_VOLUME = 0.45;
 const MUSIC_VOLUME = 0.5; // the tracks are normalized to -18 LUFS, so this sits under the effects
+const NIGHT_MUSIC_FACTOR = 0.55; // while the restaurant is closed the music plays softer
 
 // Equal temperament: MIDI note number to frequency.
 const hz = (note: number) => 440 * Math.pow(2, (note - 69) / 12);
@@ -18,6 +19,7 @@ class AudioEngine {
   private musicBus: GainNode | null = null;
   private music: MusicPlayer | null = null;
   private city = 'istanbul';
+  private night = false;
   private lastPlayed = new Map<Sfx, number>();
 
   // Browsers only allow audio after a user gesture, so the context starts on the first tap.
@@ -32,7 +34,7 @@ class AudioEngine {
       this.sfxBus.gain.value = settings.sound ? SFX_VOLUME : 0;
       this.sfxBus.connect(compressor);
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = settings.music ? MUSIC_VOLUME : 0;
+      this.musicBus.gain.value = this.musicTarget();
       this.musicBus.connect(compressor);
       this.music = new MusicPlayer(this.ctx, this.musicBus);
       this.music.setCity(this.city);
@@ -40,6 +42,18 @@ class AudioEngine {
       document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
     }
     if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+  }
+
+  private musicTarget(): number {
+    return settings.music ? MUSIC_VOLUME * (this.night ? NIGHT_MUSIC_FACTOR : 1) : 0;
+  }
+
+  // Closed hours: fade the music down (or back up) over a few seconds.
+  setNight(night: boolean): void {
+    if (this.night === night) return;
+    this.night = night;
+    if (!this.ctx || !this.musicBus) return;
+    this.musicBus.gain.setTargetAtTime(this.musicTarget(), this.ctx.currentTime, 1.5);
   }
 
   // Each city has its own tracks; the switch fades over under a second.
@@ -62,7 +76,7 @@ class AudioEngine {
     if (!this.ctx || !this.sfxBus || !this.musicBus || !this.music) return;
     const now = this.ctx.currentTime;
     this.sfxBus.gain.setTargetAtTime(settings.sound ? SFX_VOLUME : 0, now, 0.05);
-    this.musicBus.gain.setTargetAtTime(settings.music ? MUSIC_VOLUME : 0, now, 0.3);
+    this.musicBus.gain.setTargetAtTime(this.musicTarget(), now, 0.3);
     if (settings.music) this.music.start();
     else this.music.stop();
   }

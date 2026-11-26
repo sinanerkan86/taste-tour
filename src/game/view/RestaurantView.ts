@@ -646,7 +646,7 @@ export class RestaurantView {
   }
 
   // Called when a customer pays; the scene shows the popup.
-  onPayment: (amount: number, at: Point) => void = () => {};
+  onPayment: (amount: number, at: Point, kind: 'dineIn' | 'delivery') => void = () => {};
 
   // Snapshot of the pipeline, for debugging in the browser console.
   debugState() {
@@ -962,7 +962,7 @@ export class RestaurantView {
       person.hands.add(box);
       box.setPosition(0, 0).setScale(1 / ART_RES);
       // The amount floats a little to the left so it stays clear of the screen edge.
-      this.onPayment(this.paymentPerDelivery(), { x: Math.min(person.x, 950), y: person.y - 170 });
+      this.onPayment(this.paymentPerDelivery(), { x: Math.min(person.x, 950), y: person.y - 170 }, 'delivery');
       await person.walkTo(COURIER_OUTSIDE);
       box.destroy();
       if (!person.active) return;
@@ -1047,7 +1047,7 @@ export class RestaurantView {
       this.cashierBusy = false;
       this.cashier.busy = false;
       this.cashierLine.shift();
-      this.onPayment(this.paymentPerCustomer(), { x: head.person.x, y: head.person.y - 170 });
+      this.onPayment(this.paymentPerCustomer(), { x: head.person.x, y: head.person.y - 170 }, 'dineIn');
       head.paid();
       this.cashierLine.forEach((c, i) => {
         if (!this.onStairs.has(c.person) && !c.upstairs) void c.person.walkTo(CASHIER_LINE[i]);

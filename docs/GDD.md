@@ -228,6 +228,7 @@ Added 2026-11-07 (retention, second step after reminders). A gift button in the 
 | Run the restaurant (game open) | 5 min | 10 min | 20 min |
 | Start a research project (left out once the lab is finished) | 1 | 1 | 1 |
 | Serve VIP guests (watch the VIP ad) | 1 | 1 | 2 |
+| Serve guests during the lunch or dinner rush (dine-in guests who pay at the cashier on screen; added 1.20.0) | 15 | 30 | 60 |
 
 The daily state lives in the economy (`daily`) and moves along with a franchise. Code: `src/core/economy/daily.ts` (`DAILY`), `src/game/ui/DailyModal.ts`.
 
@@ -245,6 +246,7 @@ Next to "Collect", a "Collect 2x" button doubles the day's reward (money and Rus
 | Run the restaurant | 90 min |
 | Start research projects (left out once the lab is finished) | 4 |
 | Serve VIP guests | 6 |
+| Serve guests during a rush | 250 |
 | Open daily chests (weekly only) | 4 |
 
 - **Streak saver:** when exactly one day was missed and the streak was at least 2 days, the streak line turns into "You missed a day! Watch an ad to keep your N-day streak." with a Save button (placement `streakSave`). The missed day counts as collected, without its reward. Once per week. Code: `WEEKLY`, `streakSaveable`, `saveStreak` in `daily.ts`.
@@ -278,6 +280,7 @@ From playtest feedback: the restaurant should have opening hours (09:00-22:00); 
 - **Economy.** The closed hours lose dine-in income for 15% of the playing time; delivery at night and the longer rushes make up for it. `DAY.rushArrivals` stays 2.5: the rush effect saturates in the soft bottleneck, so no rush value makes up for 15% of closed time (4 or even 8 only shaved about 1% off the city times). Instead one global discount, `CITY.closedHoursCostFactor` = 0.905, multiplies every city's cost scale (`cityCostScale`; per-item numbers are untouched). With it the sim's city times are Istanbul 1h 5m -> 1h 7m, Rome 25m 41s -> 26m 40s, Paris 28m 37s -> 29m 44s, Cairo 30m 4s -> 30m 36s, Mumbai 29m 27s -> 30m 36s (all within +4%), stars gained and the lab/perk picks are unchanged, and delivery ends at 4-10% of income. The bot's franchise timing has a cliff around a factor of 0.90 (Istanbul jumps to 1h 16m below it), so retune carefully.
 - **Offline.** Unchanged: offline earnings do not see the day and the day does not advance offline, so nobody comes back to a dirty, closed restaurant.
 - **Save.** `cleanProgress` (0-1, 1 = clean; closing resets it to 0), `dayIndex` (closing times passed) and `nightCrewUsed` (the `dayIndex` it was last used on, -1 = never) in the state, repaired in `parseSave`; old saves start clean. Open = not in the closed phase and `cleanProgress` is 1 (`isOpen`).
+- **Quieter nights** (added 1.20.0). While the restaurant is closed (closed hours, cleaning, opening late) the music fades to 55% of its volume over a few seconds and comes back when the doors open (`NIGHT_MUSIC_FACTOR`, `audio.setNight()` from `RestaurantScene.setOpen()`).
 - **Dev.** `/?day=closed`, `/?daylen=60` as before.
 
 ## 6f. Chef collection

@@ -16,6 +16,7 @@ import {
   dayArrivalMultiplier,
   dayBonusPerSecond,
   dayInfo,
+  dayPhase,
   isOpen,
   isRushPhase,
   setDayLength,
@@ -327,7 +328,10 @@ export class RestaurantScene extends Phaser.Scene {
     audio.setCity(cityConfig(this.economy.city).id);
     this.view = new RestaurantView(this, theme, cityConfig(this.economy.city).dishes);
     this.decor = new Decor(this, theme);
-    this.view.onPayment = (amount, at) => this.showPayment(amount, at);
+    this.view.onPayment = (amount, at, kind) => {
+      this.showPayment(amount, at);
+      if (kind === 'dineIn' && isRushPhase(dayPhase(this.economy))) this.track('rushGuests');
+    };
     this.view.onVipTap = (at) => this.offerVip(at);
     this.drawHud();
     this.createTapArea();
@@ -1261,6 +1265,7 @@ export class RestaurantScene extends Phaser.Scene {
     const first = this.open === null;
     this.open = open;
     this.view.setClosedSign(open ? null : t('day.closed').toUpperCase());
+    audio.setNight(!open);
     if (first) return;
     audio.play(open ? 'unlock' : 'look', 0.7);
     banner(this, BANNER_Y, t(open ? 'banner.open' : 'banner.closed'), open ? PALETTE.success : PALETTE.tileBlue);

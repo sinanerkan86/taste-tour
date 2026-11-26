@@ -23,7 +23,7 @@ export interface DailyReward {
 }
 
 // 'chests' (daily chests opened) only appears among the weekly tasks.
-export const TASK_KINDS = ['upgrades', 'dishLevels', 'taps', 'playTime', 'research', 'vip', 'chests'] as const;
+export const TASK_KINDS = ['upgrades', 'dishLevels', 'taps', 'playTime', 'research', 'vip', 'rushGuests', 'chests'] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 type DailyKind = Exclude<TaskKind, 'chests'>;
 const DAILY_KINDS = TASK_KINDS.filter((kind): kind is DailyKind => kind !== 'chests');
@@ -49,6 +49,7 @@ export const DAILY = {
     playTime: [5 * MINUTE, 10 * MINUTE, 20 * MINUTE],
     research: [1, 1, 1],
     vip: [1, 1, 2],
+    rushGuests: [15, 30, 60],
   } satisfies Record<DailyKind, number[]>,
   // Today's reward can be doubled with a rewarded ad.
   adMultiplier: 2,
@@ -70,6 +71,7 @@ export const WEEKLY = {
     playTime: 90 * MINUTE,
     research: 4,
     vip: 6,
+    rushGuests: 250,
     chests: 4,
   } satisfies Record<TaskKind, number>,
   taskReward: { money: 1 * HOUR, cards: 1 } as DailyReward,

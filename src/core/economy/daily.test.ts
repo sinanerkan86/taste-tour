@@ -121,6 +121,17 @@ describe('daily tasks', () => {
     expect(dailyNeedsAttention(state.daily, DAY)).toBe(false);
   });
 
+  it('counts rush guests and can roll them as a daily task', () => {
+    const state = economy();
+    expect(DAILY.taskTargets.rushGuests).toHaveLength(DAILY.taskRewards.length);
+    const seen = new Set<string>();
+    for (let d = 0; d < 60; d++) rollTasks(state, DAY + d).forEach((task) => seen.add(task.kind));
+    expect(seen.has('rushGuests')).toBe(true);
+    state.daily.tasks = [{ kind: 'rushGuests', target: 15, progress: 0, claimed: false }];
+    recordTask(state, 'rushGuests', 4);
+    expect(state.daily.tasks[0].progress).toBe(4);
+  });
+
   it('rolls new tasks on a new day only', () => {
     const state = economy();
     expect(refreshDaily(state, DAY)).toBe(true);

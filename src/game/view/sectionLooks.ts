@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { STYLE_TIERS, styleTier, type SectionId } from '../../core/economy';
 import { ROOM_FX_DEPTH, sparkle } from '../fx';
 import { CASHIER_DESK, DISHPIT, DOOR_WIDTH, DOOR_X, FRONT, KITCHEN, PASS_SPOTS, ROOM, TABLES, depthScale } from './layout';
-import { type Ctx, ART_RES, addArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, roundRect, vGradient } from './paint';
+import { type Ctx, ART_RES, addArt, css, ellipse, floorShadow, hairlines, hGradient, paintTexture, radial, roundRect, vGradient } from './paint';
 import { CHAIR_BACK, CHAIR_SEAT, type RoomArt, insetPoly, polyPath, tableTexture } from './room';
 import type { CityTheme } from './themes';
 
@@ -212,56 +212,148 @@ const copper = (ctx: Ctx, x0: number, x1: number) =>
     [1, '#6a3010'],
   ]);
 
-// Origin (30, 56): bottom middle.
+// Origin (30, 56): bottom middle. A steel stockpot with a domed lid, side handles and steam.
 function paintStockpot(ctx: Ctx): void {
   ctx.translate(30, 56);
-  floorShadow(ctx, 2, 0, 24, 5, 0.35);
-  ctx.fillStyle = steel(ctx, -20, 20);
-  roundRect(ctx, -20, -34, 40, 34, [3, 3, 6, 6]);
+  floorShadow(ctx, 5, 1, 27, 6, 0.4);
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(-20, -34);
+    ctx.lineTo(-20, -4);
+    ctx.ellipse(0, -4, 20, 5, 0, Math.PI, 0, true);
+    ctx.lineTo(20, -34);
+    ctx.closePath();
+  };
+  // Side handles: riveted loops.
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  roundRect(ctx, -27, -27, 8, 5, 2.5);
   ctx.fill();
-  outline(ctx);
-  ctx.fillStyle = '#6f777e';
-  roundRect(ctx, -26, -28, 7, 5, 2);
+  ctx.fillStyle = steel(ctx, -27, -19);
+  roundRect(ctx, -27, -28, 8, 5, 2.5);
   ctx.fill();
-  roundRect(ctx, 19, -28, 7, 5, 2);
+  roundRect(ctx, 19, -28, 8, 5, 2.5);
   ctx.fill();
+  body();
+  ctx.fillStyle = hGradient(ctx, -20, 20, [
+    [0, '#8a9299'],
+    [0.22, '#f4f6f8'],
+    [0.5, '#c0c7cd'],
+    [0.82, '#7d858c'],
+    [1, '#a0a8ae'],
+  ]);
+  ctx.fill();
+  ctx.save();
+  body();
+  ctx.clip();
+  ctx.fillStyle = vGradient(ctx, -34, 0, [
+    [0, 'rgba(255,255,255,0.15)'],
+    [0.6, 'rgba(0,0,0,0)'],
+    [1, 'rgba(0,0,0,0.3)'],
+  ]);
+  ctx.fillRect(-21, -35, 42, 40);
+  ctx.restore();
+  // Rolled rim and lid: an ellipse with a lit edge, a dome and a knob.
   ctx.fillStyle = steel(ctx, -22, 22);
-  ellipse(ctx, 0, -35, 22, 5);
+  ellipse(ctx, 0, -34, 21, 5.2);
   ctx.fill();
-  outline(ctx, 1);
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 2;
+  ctx.fillStyle = vGradient(ctx, -38, -29, [
+    [0, '#c6ccd1'],
+    [1, '#6f777e'],
+  ]);
+  ellipse(ctx, 0, -34, 18.5, 4);
+  ctx.fill();
+  ctx.fillStyle = hGradient(ctx, -17, 17, [
+    [0, '#7d858c'],
+    [0.3, '#f4f6f8'],
+    [0.7, '#aab2b8'],
+    [1, '#69717a'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(-17, -34);
+  ctx.bezierCurveTo(-16, -44, 16, -44, 17, -34);
+  ctx.ellipse(0, -34, 17, 4, 0, 0, Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = hGradient(ctx, -4, 4, [
+    [0, '#2a2d30'],
+    [0.4, '#6a7076'],
+    [1, '#1c1e20'],
+  ]);
+  ctx.beginPath();
+  ctx.arc(0, -43, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
   [-6, 5].forEach((x) => {
     ctx.beginPath();
-    ctx.moveTo(x, -42);
-    ctx.bezierCurveTo(x - 5, -48, x + 5, -50, x, -56);
+    ctx.moveTo(x, -46);
+    ctx.bezierCurveTo(x - 4, -50, x + 4, -52, x, -55);
     ctx.stroke();
   });
 }
 
-// Origin (30, 32).
+// Origin (30, 32). A thick wooden board seen from above with a front edge, grain and sliced
+// vegetables with their own volume and shadows.
 function paintCuttingBoard(ctx: Ctx): void {
   ctx.translate(30, 32);
-  floorShadow(ctx, 2, 0, 26, 5, 0.3);
-  ctx.fillStyle = vGradient(ctx, -10, 0, [
-    [0, '#d9a066'],
-    [1, '#9a6030'],
+  floorShadow(ctx, 3, 1, 29, 5, 0.35);
+  // Front edge.
+  ctx.fillStyle = vGradient(ctx, -3, 1, [
+    [0, '#b07a42'],
+    [1, '#6e4220'],
   ]);
-  roundRect(ctx, -26, -10, 52, 10, 4);
+  roundRect(ctx, -27, -3, 54, 4.5, [0, 0, 3, 3]);
   ctx.fill();
-  outline(ctx, 1);
-  const veg: [number, number, number, string][] = [
-    [-14, -14, 6, '#e8463a'],
-    [-3, -13, 5, '#f2a03a'],
-    [8, -14, 6, '#5aa03c'],
-    [17, -12, 4, '#f2e6a0'],
-  ];
-  veg.forEach(([x, y, r, c]) => {
-    ctx.fillStyle = c;
-    ellipse(ctx, x, y, r, r * 0.8);
+  // Top face.
+  ctx.fillStyle = vGradient(ctx, -15, -2, [
+    [0, '#e2b27a'],
+    [1, '#c98f52'],
+  ]);
+  roundRect(ctx, -27, -15, 54, 13, [5, 5, 1, 1]);
+  ctx.fill();
+  ctx.save();
+  roundRect(ctx, -27, -15, 54, 13, [5, 5, 1, 1]);
+  ctx.clip();
+  hairlines(ctx, -27, -15, 54, 13, 77, 'rgba(110,60,20,0.35)', 12, 1.5);
+  ctx.fillStyle = hGradient(ctx, -27, 27, [
+    [0, 'rgba(255,240,210,0.25)'],
+    [1, 'rgba(60,30,10,0.12)'],
+  ]);
+  ctx.fillRect(-27, -15, 54, 13);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,245,225,0.7)';
+  ctx.fillRect(-25, -2.6, 50, 1);
+  // Handle hole.
+  ctx.fillStyle = '#6e4220';
+  ellipse(ctx, 21, -8.5, 2.2, 1.4);
+  ctx.fill();
+  const piece = (x: number, y: number, r: number, c0: string, c1: string) => {
+    ctx.fillStyle = 'rgba(40,20,5,0.3)';
+    ellipse(ctx, x + 1, y + 1.2, r + 0.8, r * 0.5);
     ctx.fill();
-    outline(ctx, 1);
-  });
+    ctx.fillStyle = radial(ctx, x, y - r * 0.4, 0, r * 1.2, [
+      [0, c0],
+      [1, c1],
+    ], x - r * 0.35, y - r * 0.8);
+    ellipse(ctx, x, y - r * 0.3, r, r * 0.85);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ellipse(ctx, x - r * 0.35, y - r * 0.7, r * 0.3, r * 0.2);
+    ctx.fill();
+  };
+  piece(-15, -5, 5.5, '#ff7a64', '#b32a1c');
+  piece(-3, -6.5, 4.6, '#ffc060', '#c8701a');
+  piece(8, -5.5, 5.2, '#a8dc7c', '#3f7a2a');
+  piece(17, -6.5, 3.6, '#fff4c4', '#d9c878');
+  // A small knife lying beside the board.
+  ctx.fillStyle = steel(ctx, -4, 4);
+  ctx.beginPath();
+  ctx.moveTo(-26, -2);
+  ctx.lineTo(-12, -4.5);
+  ctx.lineTo(-12, -1.5);
+  ctx.closePath();
+  ctx.fill();
 }
 
 // Origin (20, 4): the hook.
@@ -287,39 +379,74 @@ function paintHangingPan(ctx: Ctx, big: boolean): void {
   ctx.fill();
 }
 
-// Origin (15, 26).
+// Origin (15, 26). A brass service bell: wooden base disc with thickness, a glossy dome, a button.
 function paintServiceBell(ctx: Ctx): void {
   ctx.translate(15, 26);
-  ctx.fillStyle = '#5a3a24';
-  ellipse(ctx, 0, -2, 12, 3.5);
+  floorShadow(ctx, 3, 0, 14, 3.5, 0.4);
+  ctx.fillStyle = '#3a2210';
+  ellipse(ctx, 0, -0.5, 12.5, 3.6);
+  ctx.fill();
+  ctx.fillStyle = hGradient(ctx, -12, 12, [
+    [0, '#7a4e2a'],
+    [0.35, '#b27a48'],
+    [1, '#4a2a14'],
+  ]);
+  ctx.fillRect(-12.5, -3, 25, 2.5);
+  ctx.fillStyle = radial(ctx, 0, -3, 0, 12, [
+    [0, '#c28a52'],
+    [1, '#7a4a28'],
+  ], -4, -3.5);
+  ellipse(ctx, 0, -3, 12.5, 3.6);
   ctx.fill();
   ctx.fillStyle = hGradient(ctx, -10, 10, [
-    [0, '#9a7a20'],
-    [0.35, '#fff0a8'],
-    [1, '#8a6a14'],
+    [0, '#8a6a14'],
+    [0.3, '#fff2b0'],
+    [0.65, '#d9ae3a'],
+    [1, '#7a5a0e'],
   ]);
   ctx.beginPath();
-  ctx.arc(0, -4, 10, Math.PI, 0);
+  ctx.moveTo(-10, -3.5);
+  ctx.bezierCurveTo(-10, -17, 10, -17, 10, -3.5);
+  ctx.ellipse(0, -3.5, 10, 2.6, 0, 0, Math.PI);
   ctx.closePath();
   ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = '#c8a030';
-  ellipse(ctx, 0, -15, 2.5, 2.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(-4, -11, 1.6, 4, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = radial(ctx, 0, -17.5, 0, 3, [
+    [0, '#fff2b0'],
+    [1, '#b8861e'],
+  ], -0.8, -18.2);
+  ellipse(ctx, 0, -17.5, 2.6, 2.6);
   ctx.fill();
 }
 
-// Drawn over the table texture (the context is at its middle, the top center 12 above it): folded napkins and
-// wine glasses at both places, standing on the top with small contact shadows.
+// Drawn over the table texture (the context is at its middle, the top center 12 above it): folded
+// napkins and wine glasses at both places, standing on the top with contact and cast shadows.
 function paintTableSettings(ctx: Ctx, theme: CityTheme): void {
   // paintTable leaves the context at the table's middle.
   [-1, 1].forEach((side) => {
     const x = side * 44;
     const y = -8;
-    ctx.fillStyle = 'rgba(40,20,5,0.22)';
-    ellipse(ctx, x + 2, y + 1, 11, 3);
+    // A folded napkin lying flat: a lit top face with a diagonal fold and a thin edge.
+    ctx.fillStyle = 'rgba(40,20,5,0.3)';
+    ellipse(ctx, x + 1.5, y + 2.5, 12, 3);
     ctx.fill();
-    ctx.fillStyle = css(theme.accent, 0.1);
-    // A folded napkin lying flat on the top.
+    ctx.fillStyle = css(theme.accent, -0.2);
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 1);
+    ctx.lineTo(x - 2, y - 6);
+    ctx.lineTo(x + 10, y - 3);
+    ctx.lineTo(x + 2, y + 3);
+    ctx.lineTo(x + 2, y + 4.2);
+    ctx.lineTo(x - 10, y + 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = vGradient(ctx, y - 6, y + 3, [
+      [0, css(theme.accent, 0.3)],
+      [1, css(theme.accent, 0.05)],
+    ]);
     ctx.beginPath();
     ctx.moveTo(x - 10, y - 1);
     ctx.lineTo(x - 2, y - 6);
@@ -327,86 +454,228 @@ function paintTableSettings(ctx: Ctx, theme: CityTheme): void {
     ctx.lineTo(x + 2, y + 3);
     ctx.closePath();
     ctx.fill();
-    outline(ctx, 1);
+    ctx.fillStyle = css(theme.accent, -0.15, 0.6);
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 1);
+    ctx.lineTo(x + 10, y - 3);
+    ctx.lineTo(x + 2, y + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 1);
+    ctx.lineTo(x - 2, y - 6);
+    ctx.lineTo(x + 10, y - 3);
+    ctx.stroke();
+    // Wine glass: cast shadow, round foot, stem, bowl with wine and a bright reflection.
     const gx = x + side * 17;
     const gy = y - 3;
-    ctx.fillStyle = 'rgba(40,20,5,0.2)';
-    ellipse(ctx, gx + 2, gy + 1, 6, 2);
+    ctx.fillStyle = 'rgba(40,20,5,0.3)';
+    ellipse(ctx, gx + 4, gy + 1.5, 9, 2.2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(230,245,255,0.75)';
-    ctx.beginPath();
-    ctx.moveTo(gx - 5, gy - 18);
-    ctx.lineTo(gx + 5, gy - 18);
-    ctx.quadraticCurveTo(gx + 5, gy - 9, gx, gy - 8);
-    ctx.quadraticCurveTo(gx - 5, gy - 9, gx - 5, gy - 18);
+    ctx.fillStyle = 'rgba(210,230,240,0.9)';
+    ellipse(ctx, gx, gy, 5.5, 1.7);
     ctx.fill();
-    ctx.fillStyle = 'rgba(150,20,40,0.8)';
-    ctx.beginPath();
-    ctx.moveTo(gx - 4, gy - 13);
-    ctx.lineTo(gx + 4, gy - 13);
-    ctx.quadraticCurveTo(gx + 4, gy - 9, gx, gy - 9);
-    ctx.quadraticCurveTo(gx - 4, gy - 9, gx - 4, gy - 13);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(200,220,230,0.9)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(170,200,215,0.95)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(gx, gy - 8);
-    ctx.lineTo(gx, gy - 1);
-    ctx.moveTo(gx - 4, gy - 1);
-    ctx.lineTo(gx + 4, gy - 1);
+    ctx.lineTo(gx, gy - 0.5);
+    ctx.stroke();
+    ctx.fillStyle = hGradient(ctx, gx - 6, gx + 6, [
+      [0, 'rgba(190,220,235,0.7)'],
+      [0.35, 'rgba(255,255,255,0.85)'],
+      [1, 'rgba(150,190,210,0.75)'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(gx - 5.5, gy - 19);
+    ctx.lineTo(gx + 5.5, gy - 19);
+    ctx.bezierCurveTo(gx + 6.5, gy - 10, gx + 2, gy - 7.5, gx, gy - 7.5);
+    ctx.bezierCurveTo(gx - 2, gy - 7.5, gx - 6.5, gy - 10, gx - 5.5, gy - 19);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, gx - 5, gx + 5, [
+      [0, 'rgba(190,40,70,0.9)'],
+      [0.4, 'rgba(160,20,45,0.9)'],
+      [1, 'rgba(90,5,25,0.95)'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(gx - 5, gy - 14);
+    ctx.lineTo(gx + 5, gy - 14);
+    ctx.bezierCurveTo(gx + 5.2, gy - 10, gx + 1.8, gy - 8.2, gx, gy - 8.2);
+    ctx.bezierCurveTo(gx - 1.8, gy - 8.2, gx - 5.2, gy - 10, gx - 5, gy - 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath();
+    ctx.ellipse(gx - 3.2, gy - 14, 0.9, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy - 19, 5.5, 1.3, 0, 0, Math.PI * 2);
     ctx.stroke();
   });
 }
 
-// Origin (32, 80) like the chair: padded back and seat in the city's accent velvet, on the
-// chair's own seat and back shapes.
+// Origin (32, 80) like the chair: padded back and seat in the city's accent velvet on the chair's
+// own seat and back shapes. The seat pad has thickness, piping and a dimple.
 function paintCushion(ctx: Ctx, accent: number): void {
   ctx.translate(32, 80);
+  // Back pad: a rounded, slightly puffed panel with a lit top edge and tufting buttons.
+  const back = insetPoly(CHAIR_BACK, 0.78);
+  ctx.save();
+  polyPath(ctx, back);
   ctx.fillStyle = vGradient(ctx, -70, -30, [
-    [0, css(accent, 0.2)],
-    [1, css(accent, -0.25)],
-  ]);
-  polyPath(ctx, insetPoly(CHAIR_BACK, 0.78));
-  ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = vGradient(ctx, -31, -13, [
-    [0, css(accent, 0.15)],
+    [0, css(accent, 0.28)],
+    [0.5, css(accent, 0.02)],
     [1, css(accent, -0.3)],
   ]);
-  polyPath(ctx, insetPoly(CHAIR_SEAT, 0.9), -1);
   ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = css(accent, -0.45);
-  ellipse(ctx, -13, -50, 1.8, 1.8);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = css(accent, -0.1);
+  ctx.stroke();
+  polyPath(ctx, back);
+  ctx.clip();
+  ctx.fillStyle = hGradient(ctx, -24, -2, [
+    [0, 'rgba(255,255,255,0.22)'],
+    [0.5, 'rgba(255,255,255,0)'],
+    [1, 'rgba(0,0,0,0.22)'],
+  ]);
+  ctx.fillRect(-26, -78, 26, 50);
+  const cx = (back[0][0] + back[1][0]) / 2;
+  [-52, -44].forEach((by, i) => {
+    const bx = cx + (i === 0 ? -0.5 : 0.5);
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 4);
+    ctx.lineTo(bx, by + 4);
+    ctx.stroke();
+    ctx.fillStyle = css(accent, -0.5);
+    ellipse(ctx, bx, by, 1.6, 1.6);
+    ctx.fill();
+  });
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(back[3][0] + 1, back[3][1] + 1);
+  ctx.lineTo(back[2][0] - 1, back[2][1] + 1);
+  ctx.stroke();
+  // Seat pad: sides first (thickness 4), then the top.
+  const top = insetPoly(CHAIR_SEAT, 0.93).map(([x, y]): [number, number] => [x, y - 2]);
+  const side = (a: [number, number], b: [number, number], c0: string, c1: string) => {
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.lineTo(b[0], b[1] + 4);
+    ctx.lineTo(a[0], a[1] + 4);
+    ctx.closePath();
+    ctx.fillStyle = hGradient(ctx, a[0], b[0], [
+      [0, c0],
+      [1, c1],
+    ]);
+    ctx.fill();
+  };
+  side(top[0], top[3], css(accent, -0.05), css(accent, -0.25));
+  side(top[3], top[2], css(accent, -0.3), css(accent, -0.55));
+  polyPath(ctx, top);
+  ctx.fillStyle = radial(ctx, 0, -22, 0, 26, [
+    [0, css(accent, 0.3)],
+    [0.7, css(accent, 0.04)],
+    [1, css(accent, -0.2)],
+  ], -6, -26);
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = css(accent, 0.08);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(top[3][0], top[3][1]);
+  ctx.lineTo(top[0][0], top[0][1]);
+  ctx.lineTo(top[1][0], top[1][1]);
+  ctx.stroke();
+  ctx.fillStyle = css(accent, -0.4, 0.6);
+  ellipse(ctx, 0, -22, 1.6, 1);
   ctx.fill();
 }
 
-// Origin (15, 46).
+// Origin (15, 46). A brass table lamp with a round base, a stem and a glowing pleated shade.
 function paintTableLamp(ctx: Ctx): void {
   ctx.translate(15, 46);
-  ctx.fillStyle = 'rgba(0,0,0,0.15)';
-  ellipse(ctx, 1, 0, 8, 2.5);
+  floorShadow(ctx, 3, 0, 11, 3, 0.4);
+  ctx.fillStyle = '#5a420c';
+  ellipse(ctx, 0, -0.5, 7, 2.2);
   ctx.fill();
-  ctx.fillStyle = hGradient(ctx, -3, 3, [
+  ctx.fillStyle = hGradient(ctx, -7, 7, [
     [0, '#8a6a14'],
-    [0.4, '#ffe08a'],
-    [1, '#7a5a10'],
+    [0.35, '#ffe9a0'],
+    [0.7, '#c9a030'],
+    [1, '#6a4a0a'],
   ]);
-  ctx.fillRect(-1.5, -24, 3, 24);
-  ellipse(ctx, 0, -1, 6, 2);
+  ctx.fillRect(-7, -3, 14, 2.6);
+  ellipse(ctx, 0, -3, 7, 2.2);
   ctx.fill();
-  ctx.fillStyle = vGradient(ctx, -40, -22, [
-    [0, '#fff4d6'],
-    [1, '#f0c870'],
+  ctx.fillStyle = hGradient(ctx, -2.5, 2.5, [
+    [0, '#8a6a14'],
+    [0.4, '#ffe9a0'],
+    [1, '#6a4a0a'],
   ]);
+  ctx.fillRect(-1.5, -26, 3, 23);
   ctx.beginPath();
-  ctx.moveTo(-6, -40);
-  ctx.lineTo(6, -40);
-  ctx.lineTo(11, -22);
-  ctx.lineTo(-11, -22);
-  ctx.closePath();
+  ctx.arc(0, -15, 2.6, 0, Math.PI * 2);
   ctx.fill();
-  outline(ctx, 1);
+  // Shade: a truncated cone, glowing in the middle, with a dark inside seen through the top.
+  const shade = () => {
+    ctx.beginPath();
+    ctx.moveTo(-6.5, -40);
+    ctx.lineTo(-11.5, -23);
+    ctx.ellipse(0, -23, 11.5, 3, 0, Math.PI, 0, true);
+    ctx.lineTo(6.5, -40);
+    ctx.closePath();
+  };
+  shade();
+  ctx.fillStyle = hGradient(ctx, -11, 11, [
+    [0, '#e8c070'],
+    [0.35, '#fff4d0'],
+    [0.7, '#f6d98a'],
+    [1, '#c89a40'],
+  ]);
+  ctx.fill();
+  ctx.save();
+  shade();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(150,100,30,0.25)';
+  ctx.lineWidth = 0.7;
+  for (let i = -5; i <= 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 1.2, -40);
+    ctx.lineTo(i * 2.2, -20);
+    ctx.stroke();
+  }
+  ctx.fillStyle = vGradient(ctx, -40, -20, [
+    [0, 'rgba(255,255,255,0.3)'],
+    [0.5, 'rgba(255,255,255,0)'],
+    [1, 'rgba(120,70,10,0.25)'],
+  ]);
+  ctx.fillRect(-12, -41, 24, 22);
+  ctx.restore();
+  ctx.fillStyle = '#5a3a10';
+  ellipse(ctx, 0, -40, 6.5, 1.6);
+  ctx.fill();
+  ctx.fillStyle = '#fff6c8';
+  ellipse(ctx, 0, -40, 3.5, 0.8);
+  ctx.fill();
+  ctx.strokeStyle = '#b88a30';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, -23, 11.5, 3, 0, 0, Math.PI);
+  ctx.stroke();
 }
 
 // Origin (35, 86).
@@ -537,157 +806,302 @@ function paintLantern(ctx: Ctx): void {
   ctx.fillRect(5, 44, 22, 4);
 }
 
-// Origin (15, 36).
+// Origin (15, 36). A glass tip jar with a brass lid, a slot and coins inside.
 function paintTipJar(ctx: Ctx): void {
   ctx.translate(15, 36);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ellipse(ctx, 1, 0, 11, 3);
+  floorShadow(ctx, 3, 0, 14, 3.5, 0.4);
+  const jar = () => roundRect(ctx, -10, -27, 20, 27, [4, 4, 6, 6]);
+  jar();
+  ctx.fillStyle = hGradient(ctx, -10, 10, [
+    [0, 'rgba(150,200,220,0.55)'],
+    [0.3, 'rgba(240,250,255,0.55)'],
+    [1, 'rgba(110,160,180,0.6)'],
+  ]);
   ctx.fill();
-  ctx.fillStyle = '#f2c94c';
-  [-4, 3, -1, 5, -6].forEach((x, i) => {
-    ellipse(ctx, x, -3 - i * 3, 4, 1.8);
+  // Coins stacked inside.
+  ctx.save();
+  jar();
+  ctx.clip();
+  const coins: [number, number][] = [[-4, -3], [4, -3.5], [-1, -6], [5, -7], [-5, -8], [1, -10], [-3, -12], [4, -12.5], [0, -15]];
+  coins.forEach(([x, y]) => {
+    ctx.fillStyle = '#b8861e';
+    ellipse(ctx, x, y + 1, 4.8, 2);
+    ctx.fill();
+    ctx.fillStyle = radial(ctx, x, y, 0, 5, [
+      [0, '#fff0a0'],
+      [1, '#e0a82e'],
+    ], x - 1.5, y - 0.8);
+    ellipse(ctx, x, y, 4.8, 2);
     ctx.fill();
   });
-  ctx.fillStyle = hGradient(ctx, -10, 10, [
-    [0, 'rgba(160,210,230,0.45)'],
-    [0.35, 'rgba(255,255,255,0.75)'],
-    [1, 'rgba(120,170,190,0.45)'],
-  ]);
-  roundRect(ctx, -10, -26, 20, 26, 5);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  roundRect(ctx, -7.5, -24, 2.2, 17, 1.1);
   ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = '#9a7a40';
-  roundRect(ctx, -11, -29, 22, 4, 2);
+  ctx.strokeStyle = 'rgba(70,100,115,0.6)';
+  ctx.lineWidth = 1;
+  jar();
+  ctx.stroke();
+  // Lid.
+  ctx.fillStyle = hGradient(ctx, -11, 11, [
+    [0, '#8a6a30'],
+    [0.35, '#f0cf7a'],
+    [1, '#6a4a18'],
+  ]);
+  roundRect(ctx, -11, -31, 22, 5.5, 2.5);
+  ctx.fill();
+  ctx.fillStyle = '#2a1a05';
+  roundRect(ctx, -4.5, -29.5, 9, 1.6, 0.8);
   ctx.fill();
 }
 
-// Origin (15, 36).
+// Origin (15, 36). A card terminal: a slanted body with a lit top face, a glowing screen and keys.
 function paintTerminal(ctx: Ctx): void {
   ctx.translate(15, 36);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ellipse(ctx, 1, 0, 11, 3);
-  ctx.fill();
+  floorShadow(ctx, 3, 0, 14, 3.5, 0.4);
   ctx.fillStyle = vGradient(ctx, -30, 0, [
-    [0, '#4a4f55'],
+    [0, '#5a6066'],
     [1, '#1e2023'],
   ]);
-  roundRect(ctx, -9, -30, 18, 30, 4);
+  ctx.beginPath();
+  ctx.moveTo(-9, -2);
+  ctx.lineTo(-7, -29);
+  ctx.lineTo(7, -29);
+  ctx.lineTo(9, -2);
+  ctx.quadraticCurveTo(9, 0, 7, 0);
+  ctx.lineTo(-7, 0);
+  ctx.quadraticCurveTo(-9, 0, -9, -2);
+  ctx.closePath();
   ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = '#7ad8ff';
-  roundRect(ctx, -6, -27, 12, 8, 2);
+  // Lit top edge, shaded right side.
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.beginPath();
+  ctx.moveTo(-7, -29);
+  ctx.lineTo(7, -29);
+  ctx.lineTo(7.4, -27.4);
+  ctx.lineTo(-7.4, -27.4);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#9aa1a8';
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) ctx.fillRect(-6 + c * 4.5, -16 + r * 4.5, 3, 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.moveTo(7, -29);
+  ctx.lineTo(9, -2);
+  ctx.lineTo(6, -2);
+  ctx.lineTo(5.4, -29);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = radial(ctx, 0, -23, 0, 8, [
+    [0, '#c4f0ff'],
+    [1, '#4aa8d8'],
+  ]);
+  roundRect(ctx, -5.5, -26, 11, 8, 1.5);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(20,70,100,0.6)';
+  ctx.fillRect(-3.5, -23.5, 5, 1.2);
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(-6 + c * 4.3 + 0.4, -15.5 + r * 4.3 + 0.6, 3.2, 2.8);
+      ctx.fillStyle = r === 2 && c === 2 ? '#6cc78a' : '#c7ccd1';
+      ctx.fillRect(-6 + c * 4.3, -15.5 + r * 4.3, 3.2, 2.8);
+    }
 }
 
-// Origin (15, 56).
+// Origin (15, 56). A blue glass vase with a few flowers: shaded petals, stems and leaves.
 function paintFlowers(ctx: Ctx): void {
   ctx.translate(15, 56);
-  ctx.strokeStyle = '#4a8c3a';
+  floorShadow(ctx, 3, 0, 12, 3, 0.4);
+  const heads: [number, number, string, string][] = [
+    [-8, -44, '#ff9ac0', '#c04070'],
+    [0, -51, '#ffe27a', '#d9941a'],
+    [8, -42, '#ff7a66', '#a82a1c'],
+  ];
+  ctx.strokeStyle = '#3f7a30';
   ctx.lineWidth = 2;
-  [
-    [-7, -44],
-    [0, -50],
-    [7, -42],
-  ].forEach(([x, y]) => {
+  ctx.lineCap = 'round';
+  heads.forEach(([x, y]) => {
     ctx.beginPath();
-    ctx.moveTo(0, -18);
-    ctx.quadraticCurveTo(x * 0.5, (y - 18) / 2, x, y);
+    ctx.moveTo(0, -20);
+    ctx.quadraticCurveTo(x * 0.5, (y - 20) / 2, x, y);
     ctx.stroke();
   });
-  [
-    [-7, -44, '#ec7aa6'],
-    [0, -50, '#ffd34d'],
-    [7, -42, '#e8463a'],
-  ].forEach(([x, y, c]) => {
-    ctx.fillStyle = c as string;
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      ellipse(ctx, (x as number) + Math.cos(a) * 3.5, (y as number) + Math.sin(a) * 3.5, 3, 3);
+  ctx.fillStyle = '#4a8c3a';
+  [[-5, -32, -0.9], [5, -30, 0.9]].forEach(([x, y, a]) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, 5, 2.2, a, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  heads.forEach(([x, y, c0, c1]) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = x + Math.cos(a) * 3.8;
+      const py = y + Math.sin(a) * 3.4;
+      ctx.fillStyle = radial(ctx, px, py, 0, 4, [
+        [0, c0],
+        [1, c1],
+      ], px - 1, py - 1);
+      ellipse(ctx, px, py, 3.2, 3);
       ctx.fill();
     }
-    ctx.fillStyle = '#fff3c4';
-    ellipse(ctx, x as number, y as number, 2, 2);
+    ctx.fillStyle = radial(ctx, x, y, 0, 3, [
+      [0, '#fff3c4'],
+      [1, '#d9a21b'],
+    ], x - 0.6, y - 0.6);
+    ellipse(ctx, x, y, 2.3, 2.3);
     ctx.fill();
   });
-  ctx.fillStyle = hGradient(ctx, -7, 7, [
+  const vase = () => {
+    ctx.beginPath();
+    ctx.moveTo(-5, -22);
+    ctx.lineTo(5, -22);
+    ctx.quadraticCurveTo(10, -9, 7, -2);
+    ctx.quadraticCurveTo(0, 1, -7, -2);
+    ctx.quadraticCurveTo(-10, -9, -5, -22);
+    ctx.closePath();
+  };
+  vase();
+  ctx.fillStyle = hGradient(ctx, -9, 9, [
     [0, '#2f6f8b'],
-    [0.4, '#7ac0da'],
-    [1, '#235a70'],
+    [0.3, '#8fd0e8'],
+    [0.65, '#4a9ab8'],
+    [1, '#1f4e66'],
   ]);
-  ctx.beginPath();
-  ctx.moveTo(-5, -20);
-  ctx.lineTo(5, -20);
-  ctx.quadraticCurveTo(9, -8, 6, 0);
-  ctx.lineTo(-6, 0);
-  ctx.quadraticCurveTo(-9, -8, -5, -20);
   ctx.fill();
-  outline(ctx, 1);
+  ctx.save();
+  vase();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(180,225,240,0.4)';
+  ctx.fillRect(-10, -12, 20, 12);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(-4.5, -12, 1.2, 6, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.ellipse(0, -22, 5, 1.3, 0, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
-// Origin (25, 36).
+// Origin (25, 36). A pump bottle of dish soap and a sponge with a scouring pad, with soap bubbles.
 function paintSoap(ctx: Ctx): void {
   ctx.translate(25, 36);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ellipse(ctx, 0, 0, 20, 3);
-  ctx.fill();
-  ctx.fillStyle = vGradient(ctx, -28, 0, [
-    [0, '#7ad87a'],
-    [1, '#2f8f4a'],
+  floorShadow(ctx, 5, 0, 22, 4, 0.4);
+  // Bottle: a rounded cylinder, lit on the left.
+  roundRect(ctx, -16, -23, 14, 23, [3, 3, 5, 5]);
+  ctx.fillStyle = hGradient(ctx, -16, -2, [
+    [0, '#2f8f4a'],
+    [0.3, '#9ae89a'],
+    [0.65, '#48b862'],
+    [1, '#1f6a34'],
   ]);
-  roundRect(ctx, -16, -24, 14, 24, 4);
   ctx.fill();
-  outline(ctx, 1);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-12, -32, 6, 8);
-  ctx.fillRect(-12, -32, 12, 3);
-  ctx.fillStyle = vGradient(ctx, -10, 0, [
-    [0, '#ffe066'],
-    [1, '#d9a21b'],
-  ]);
-  roundRect(ctx, 2, -10, 18, 10, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  roundRect(ctx, -14, -16, 10, 8, 1.5);
   ctx.fill();
   ctx.fillStyle = '#3a8f4a';
-  ctx.fillRect(2, -10, 18, 3);
-  [
-    [8, -16, 4],
-    [15, -20, 3],
-  ].forEach(([x, y, r]) => {
-    ctx.fillStyle = 'rgba(230,248,255,0.8)';
+  ctx.fillRect(-12, -13, 6, 1.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(-14.5, -21, 1.8, 15);
+  // Pump: collar, shaft and a spout.
+  ctx.fillStyle = hGradient(ctx, -12, -6, [
+    [0, '#a8b0b6'],
+    [0.4, '#f4f6f8'],
+    [1, '#7d858c'],
+  ]);
+  ctx.fillRect(-12, -26, 8, 3.5);
+  ctx.fillRect(-9, -31, 3, 6);
+  ctx.fillStyle = '#e8eef2';
+  roundRect(ctx, -14, -34, 12, 4, 2);
+  ctx.fill();
+  ctx.fillRect(-4, -33, 5, 2);
+  // Sponge: a block with a lit top face, a yellow side and a green scrubbing layer.
+  ctx.fillStyle = '#c8921a';
+  roundRect(ctx, 2, -9, 18, 9, 2.5);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, -9, 0, [
+    [0, '#ffe680'],
+    [1, '#e6b82a'],
+  ]);
+  roundRect(ctx, 2, -9, 18, 5, [3, 3, 0, 0]);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, -4, 0, [
+    [0, '#3f9a4e'],
+    [1, '#2a6a34'],
+  ]);
+  roundRect(ctx, 2, -4.5, 18, 4.5, [0, 0, 2.5, 2.5]);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(160,110,10,0.45)';
+  [[6, -7], [11, -6], [15, -7.5], [9, -5.2], [17, -5.6]].forEach(([x, y]) => {
+    ellipse(ctx, x, y, 0.9, 0.7);
+    ctx.fill();
+  });
+  // Bubbles with a rim and a highlight.
+  [[8, -14, 4], [15, -18, 3], [11, -22, 2.2]].forEach(([x, y, r]) => {
+    ctx.fillStyle = 'rgba(220,245,255,0.35)';
     ellipse(ctx, x, y, r, r);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ellipse(ctx, x - r * 0.35, y - r * 0.35, r * 0.28, r * 0.2);
     ctx.fill();
   });
 }
 
-// Origin (85, 0): top middle. A wooden rack with plates standing in it.
+// Origin (85, 0): top middle. A wooden rack with a thick base and end posts and plates standing
+// in it, seen from the side: each plate is an ellipse with a lit rim and its own shadow.
 function paintPlateRack(ctx: Ctx): void {
   ctx.translate(85, 0);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(-76, 40, 156, 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillRect(-76, 43, 158, 5);
   for (let i = 0; i < 9; i++) {
     const x = -64 + i * 16;
-    ctx.fillStyle = vGradient(ctx, 8, 40, [
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ellipse(ctx, x + 2.5, 25, 7, 17);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, x - 7, x + 7, [
       [0, '#ffffff'],
-      [1, '#cfd6db'],
+      [0.5, '#e9e6de'],
+      [1, '#b4bcc2'],
     ]);
     ellipse(ctx, x, 24, 7, 17);
     ctx.fill();
-    outline(ctx, 1);
-    ctx.strokeStyle = css(i % 2 === 0 ? 0x1f6f8b : 0xc0392b, 0, 0.6);
+    ctx.strokeStyle = 'rgba(120,115,105,0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.strokeStyle = css(i % 2 === 0 ? 0x1f6f8b : 0xc0392b, 0, 0.65);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.ellipse(x, 24, 4.5, 12, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = vGradient(ctx, 32, 42, [
-    [0, '#b07a48'],
-    [1, '#6b3f22'],
+  // Base rail with a lit top edge, and end posts.
+  const wood = (x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = hGradient(ctx, x, x + w, [
+      [0, '#c28a52'],
+      [0.5, '#9a6030'],
+      [1, '#6b3f22'],
+    ]);
+    roundRect(ctx, x, y, w, h, 2.5);
+    ctx.fill();
+  };
+  ctx.fillStyle = vGradient(ctx, 32, 44, [
+    [0, '#c8905a'],
+    [0.3, '#a8683a'],
+    [1, '#5e3418'],
   ]);
-  roundRect(ctx, -80, 32, 160, 10, 3);
+  roundRect(ctx, -80, 32, 160, 12, 3);
   ctx.fill();
-  ctx.fillRect(-80, 6, 6, 36);
-  ctx.fillRect(74, 6, 6, 36);
+  ctx.fillStyle = 'rgba(255,225,185,0.6)';
+  ctx.fillRect(-78, 32, 156, 1.4);
+  wood(-81, 4, 7, 40);
+  wood(74, 4, 7, 40);
+  ctx.fillStyle = 'rgba(255,225,185,0.5)';
+  ctx.fillRect(-81, 4, 7, 1.3);
+  ctx.fillRect(74, 4, 7, 1.3);
 }
 
 function paintSteelSplash(ctx: Ctx, width: number): void {
@@ -699,14 +1113,28 @@ function paintSteelSplash(ctx: Ctx, width: number): void {
     [1, '#8a9198'],
   ]);
   ctx.fillRect(0, 0, width, 92);
-  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < width; x += 58) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 92);
-    ctx.stroke();
+  hairlines(ctx, 0, 0, width, 92, 61, 'rgba(255,255,255,0.4)', Math.round(width / 3));
+  hairlines(ctx, 0, 0, width, 92, 62, 'rgba(0,0,0,0.1)', Math.round(width / 5));
+  // Panel seams with a dark groove and a lit edge, and rivets.
+  for (let x = 58; x < width; x += 58) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(x, 0, 1.4, 92);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(x + 1.4, 0, 1, 92);
+    [8, 84].forEach((ry) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ellipse(ctx, x - 5 + 0.6, ry + 0.8, 1.6, 1.6);
+      ctx.fill();
+      ctx.fillStyle = '#dde2e6';
+      ellipse(ctx, x - 5, ry, 1.5, 1.5);
+      ctx.fill();
+    });
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.fillRect(0, 0, width, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(0, 0, width, 2.5);
+  ctx.fillStyle = vGradient(ctx, 0, 10, [
+    [0, 'rgba(0,0,0,0.25)'],
+    [1, 'rgba(0,0,0,0)'],
+  ]);
+  ctx.fillRect(0, 0, width, 10);
 }

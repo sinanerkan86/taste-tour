@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CELL, PEOPLE_TEXTURE, ensurePeopleAtlas, type Part } from './characterArt';
 import { depthScale, type Point } from './layout';
-import { ART_RES, type Ctx, addArt, ellipse, paintTexture, radial } from './paint';
+import { ART_RES, type Ctx, addArt, ellipse, hGradient, paintTexture, radial, seeded, vGradient } from './paint';
 
 export type PersonKind = 'customer' | 'waiter' | 'chef' | 'cashier' | 'dishwasher' | 'vip' | 'critic' | 'tourist' | 'courier' | 'valet';
 
@@ -574,34 +574,111 @@ export function createPlate(scene: Phaser.Scene, foodColor: number): Phaser.Game
   return scene.add.container(0, 0, [plate, food]);
 }
 
+// A porcelain plate seen from above: an underside with thickness, a lit rim with a bright lip,
+// a sloped inner well (shaded on the side facing away from the light) and a contact shadow.
 function paintPlate(ctx: Ctx): void {
   ctx.translate(32, 12);
-  ctx.fillStyle = '#b9b1a3';
-  ellipse(ctx, 0, 3, 29, 9);
-  ctx.fill();
-  ctx.fillStyle = radial(ctx, 0, 0, 0, 30, [
-    [0, '#f4f0e8'],
-    [0.55, '#ffffff'],
-    [1, '#d9d2c4'],
+  ctx.fillStyle = radial(ctx, 3, 6, 0, 30, [
+    [0, 'rgba(30,15,5,0.4)'],
+    [0.7, 'rgba(30,15,5,0.2)'],
+    [1, 'rgba(30,15,5,0)'],
   ]);
+  ellipse(ctx, 3, 6, 30, 9);
+  ctx.fill();
+  // Underside (the plate's thickness), darker toward the right.
+  ctx.fillStyle = hGradient(ctx, -29, 29, [
+    [0, '#c9c1b2'],
+    [0.5, '#a89f8f'],
+    [1, '#7d7464'],
+  ]);
+  ellipse(ctx, 0, 3.4, 28.6, 8.8);
+  ctx.fill();
+  // Rim top.
+  ctx.fillStyle = radial(ctx, 0, 0, 2, 30, [
+    [0, '#ffffff'],
+    [0.6, '#f4f0e8'],
+    [1, '#d3ccbd'],
+  ], -8, -3);
   ellipse(ctx, 0, 0, 29, 9);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(160,150,135,0.6)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
   ctx.lineWidth = 1.2;
-  ellipse(ctx, 0, 0, 19, 5.5);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 28.3, 8.4, 0, Math.PI * 0.85, Math.PI * 1.6);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(110,100,85,0.45)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 28.6, 8.7, 0, Math.PI * 0.05, Math.PI * 0.75);
+  ctx.stroke();
+  // Inner well: the slope on the light's side is in shade, the far side catches light.
+  ctx.fillStyle = vGradient(ctx, -6, 7, [
+    [0, 'rgba(120,108,90,0.5)'],
+    [0.5, 'rgba(160,150,135,0.2)'],
+    [1, 'rgba(255,255,255,0.6)'],
+  ]);
+  ellipse(ctx, 0, 0.5, 20, 5.9);
+  ctx.fill();
+  ctx.fillStyle = radial(ctx, 0, 1, 0, 17, [
+    [0, '#ffffff'],
+    [1, '#ebe6da'],
+  ], 2, 1.5);
+  ellipse(ctx, 0, 1, 16.5, 4.6);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150,140,122,0.5)';
+  ctx.lineWidth = 0.8;
+  ellipse(ctx, 0, 0.5, 20, 5.9);
   ctx.stroke();
 }
 
+// Grey food mound; the dish color tints it. A shadow on the plate, a dome with bumps, a darker
+// underside and a specular highlight.
 function paintFood(ctx: Ctx): void {
   ctx.translate(20, 18);
-  ctx.fillStyle = radial(ctx, 0, -6, 0, 18, [
-    [0, '#ffffff'],
-    [0.7, '#d0d0d0'],
-    [1, '#8c8c8c'],
-  ], -5, -11);
-  ellipse(ctx, 0, -6, 17, 9);
+  ctx.fillStyle = radial(ctx, 2, -2, 0, 16, [
+    [0, 'rgba(30,20,10,0.4)'],
+    [1, 'rgba(30,20,10,0)'],
+  ]);
+  ellipse(ctx, 2, -2, 16, 5.5);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ellipse(ctx, -5, -10, 5, 2);
+  const dome = () => {
+    ctx.beginPath();
+    ctx.moveTo(-14, -3);
+    ctx.bezierCurveTo(-15, -13, -7, -17, 0, -17);
+    ctx.bezierCurveTo(7, -17, 15, -13, 14, -3);
+    ctx.ellipse(0, -3, 14, 5, 0, 0, Math.PI);
+    ctx.closePath();
+  };
+  dome();
+  ctx.fillStyle = radial(ctx, 0, -8, 0, 18, [
+    [0, '#ffffff'],
+    [0.55, '#d6d6d6'],
+    [1, '#8a8a8a'],
+  ], -5, -12);
+  ctx.fill();
+  ctx.save();
+  dome();
+  ctx.clip();
+  ctx.fillStyle = vGradient(ctx, -9, 2, [
+    [0, 'rgba(50,50,50,0)'],
+    [1, 'rgba(50,50,50,0.45)'],
+  ]);
+  ctx.fillRect(-16, -12, 32, 16);
+  // Bumps (grains, pieces): a small shadow under each and a light top.
+  const random = seeded(8);
+  for (let i = 0; i < 9; i++) {
+    const bx = (random() - 0.5) * 22;
+    const by = -3 - random() * 11;
+    ctx.fillStyle = 'rgba(60,60,60,0.28)';
+    ellipse(ctx, bx + 0.8, by + 1.2, 3.2, 1.8);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ellipse(ctx, bx - 0.4, by - 0.4, 2.6, 1.3);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(-5.5, -12.5, 4, 1.6, -0.6, 0, Math.PI * 2);
   ctx.fill();
 }

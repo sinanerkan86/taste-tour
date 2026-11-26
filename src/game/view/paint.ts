@@ -112,3 +112,39 @@ export function seeded(seed: number): () => number {
     return s / 4294967296;
   };
 }
+
+// Fine horizontal hairlines over a rectangle, like brushed steel or wood grain. Clipped to the box.
+export function hairlines(ctx: Ctx, x: number, y: number, w: number, h: number, seed: number, color: string, count: number, wobble = 0): void {
+  const random = seeded(seed);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = color;
+  for (let i = 0; i < count; i++) {
+    const ly = y + random() * h;
+    const lx = x + random() * w * 0.5 - 4;
+    const len = w * (0.25 + random() * 0.6);
+    ctx.globalAlpha = 0.35 + random() * 0.65;
+    ctx.lineWidth = 0.5 + random() * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    if (wobble > 0) ctx.quadraticCurveTo(lx + len / 2, ly + (random() - 0.5) * wobble, lx + len, ly + (random() - 0.5) * wobble * 0.4);
+    else ctx.lineTo(lx + len, ly);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// A flat panel with a bevel: lit top and left edges, shadowed bottom and right edges.
+export function bevelPanel(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string | CanvasGradient, lit: string, dark: string, bevel = 2, radius = 2): void {
+  ctx.fillStyle = fill;
+  roundRect(ctx, x, y, w, h, radius);
+  ctx.fill();
+  ctx.fillStyle = lit;
+  ctx.fillRect(x + radius * 0.4, y, w - radius * 0.8, bevel);
+  ctx.fillRect(x, y + radius * 0.4, bevel, h - radius * 0.8);
+  ctx.fillStyle = dark;
+  ctx.fillRect(x + radius * 0.4, y + h - bevel, w - radius * 0.8, bevel);
+  ctx.fillRect(x + w - bevel, y + radius * 0.4, bevel, h - radius * 0.8);
+}

@@ -184,7 +184,7 @@ export class ParkingLot {
       await this.turnIn(car, slotX);
       this.releaseAisle();
       if (attendant?.active) {
-        attendant.setPosition(slotX + 70, LOT.slot - 16).setVisible(true);
+        attendant.setPosition(slotX + 70, LOT.slot - 16).setDepth(LOT.slot - 16).setVisible(true);
         void (async () => {
           await attendant.walkTo({ x: slotX + 70, y: LOT.slotTop - 20 });
           if (attendant.active) await attendant.walkTo(this.standSpot);
@@ -313,11 +313,12 @@ export class ParkingLot {
     if (attendant?.active && (this.dropX - car.vehicle.container.x) * this.direction > 0) {
       // The valet hands the car over at the stand.
       await this.drive(car, { x: this.dropX, y: LOT.aisle }, VALET_SPEED);
-      attendant.setPosition(this.dropX - this.direction * 40, LOT.aisle - 24).setVisible(true);
+      // Depth follows the feet, so the valet is sorted against the car as soon as he reappears.
+      attendant.setPosition(this.dropX - this.direction * 40, LOT.aisle - 24).setDepth(LOT.aisle - 24).setVisible(true);
       void attendant.walkTo(this.standSpot).then(() => attendant.active && attendant.face(this.direction === 1 ? 1 : -1));
       await this.delay(600);
     } else if (attendant?.active) {
-      attendant.setPosition(this.standSpot.x, this.standSpot.y).setVisible(true);
+      attendant.setPosition(this.standSpot.x, this.standSpot.y).setDepth(this.standSpot.y).setVisible(true);
     }
     await this.drive(car, { x: exitX, y: LOT.aisle }, AISLE_SPEED);
     this.releaseAisle();

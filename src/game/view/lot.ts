@@ -82,6 +82,21 @@ function paintMarkings(ctx: Ctx, direction: 1 | -1): void {
     ctx.fillStyle = 'rgba(245,245,238,0.9)';
     draw();
   };
+  // Mottling and fine cracks over the asphalt of the aisle.
+  ctx.strokeStyle = 'rgba(12,12,14,0.4)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) {
+    let cx = random() * GAME_WIDTH;
+    let cy = LOT.top + 40 + random() * (LOT.slotTop - LOT.top - 60);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    for (let k = 0; k < 6; k++) {
+      cx += 8 + random() * 12;
+      cy += (random() - 0.5) * 10;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
   // Slot lines between and at both ends of the row.
   for (let i = 0; i <= LOT_SLOTS.length; i++) {
     const x0 = LOT_SLOTS[0] - SLOT_WIDTH / 2 + i * SLOT_WIDTH;
@@ -97,19 +112,46 @@ function paintMarkings(ctx: Ctx, direction: 1 | -1): void {
   }
   // The line that closes the row toward the aisle.
   paint(() => ctx.fillRect(LOT_SLOTS[0] - SLOT_WIDTH / 2 - 3, LOT.slotTop - 3, SLOT_WIDTH * LOT_SLOTS.length + 6, 5));
-  // Wheel stops.
+  // Wheel stops: concrete blocks with a lit top face, a front face, chamfered ends and reflective strips.
   LOT_SLOTS.forEach((x) => {
     const y = LOT.slotBottom - 8;
-    floorShadow(ctx, x, y + 6, 46, 5, 0.3);
-    ctx.fillStyle = vGradient(ctx, y - 6, y + 6, [
-      [0, '#e6e2d8'],
-      [1, '#a8a49b'],
-    ]);
-    roundRect(ctx, x - 42, y - 6, 84, 12, 5);
+    // Shadow thrown to the lower right.
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    roundRect(ctx, x - 38, y + 4, 92, 8, 4);
     ctx.fill();
+    // Front face.
+    ctx.fillStyle = vGradient(ctx, y, y + 9, [
+      [0, '#bdb8ad'],
+      [1, '#7e7a71'],
+    ]);
+    roundRect(ctx, x - 42, y - 1, 84, 10, [1, 1, 4, 4]);
+    ctx.fill();
+    // Top face, a parallelogram going back with chamfered ends.
+    ctx.fillStyle = vGradient(ctx, y - 8, y, [
+      [0, '#d9d5cb'],
+      [1, '#ece9e1'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(x - 42, y);
+    ctx.lineTo(x - 36, y - 8);
+    ctx.lineTo(x + 36, y - 8);
+    ctx.lineTo(x + 42, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(x - 36, y - 8, 72, 1.2);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(x - 42, y + 8, 84, 1.4);
+    // Reflective strips set into the face.
     ctx.fillStyle = '#e8b730';
-    ctx.fillRect(x - 30, y - 5, 12, 4);
-    ctx.fillRect(x + 18, y - 5, 12, 4);
+    [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 4));
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 1));
+    // Pitting in the concrete.
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(x - 38 + random() * 76, y - 6 + random() * 13, 2, 1.2);
+    }
   });
   // One-way arrows along the aisle, and dashes where people walk to the zebra.
   const arrowY = LOT.aisle - 46;
@@ -316,105 +358,328 @@ export function coneTexture(scene: Phaser.Scene): string {
   });
 }
 
-// The valet stand: a wooden lectern with a key box under a striped umbrella. Origin: its foot (90, 230).
+// The valet stand: a wooden lectern with real thickness and a key board, under a striped umbrella.
+// Origin: its foot (90, 230).
 export function valetStandTexture(scene: Phaser.Scene, street: StreetTheme): string {
-  return paintTexture(scene, `lot-valet-${street.trim.toString(16)}`, 180, 234, (ctx) => {
+  return paintTexture(scene, `lot-valet3d-${street.trim.toString(16)}`, 180, 234, (ctx) => {
     ctx.translate(90, 230);
-    floorShadow(ctx, 0, -2, 70, 10, 0.3);
-    // Umbrella pole and canopy.
-    ctx.fillStyle = '#d9d5cc';
-    ctx.fillRect(34, -200, 5, 200);
+    const random = seeded(77);
+    // Shadows on the asphalt: a contact pool and the umbrella's shade thrown to the lower right.
+    floorShadow(ctx, 0, -2, 60, 9, 0.38);
+    floorShadow(ctx, 34, 2, 52, 8, 0.2);
+    // --- Umbrella: a steel pole with a weighted base, ribs and a canopy of eight gores.
+    const px = 22;
     const canopyY = -196;
-    for (let i = 0; i < 6; i++) {
-      const a0 = Math.PI + (i / 6) * Math.PI;
-      const a1 = Math.PI + ((i + 1) / 6) * Math.PI;
-      ctx.fillStyle = i % 2 === 0 ? '#c0392b' : '#f7f1e3';
+    ctx.fillStyle = hGradient(ctx, px - 3, px + 3, [
+      [0, '#8d9399'],
+      [0.35, '#f1f3f5'],
+      [1, '#5a6066'],
+    ]);
+    ctx.fillRect(px - 2.5, canopyY, 5, 196);
+    ctx.fillStyle = vGradient(ctx, -8, 0, [
+      [0, '#9aa0a6'],
+      [1, '#4b5056'],
+    ]);
+    ctx.beginPath();
+    ctx.ellipse(px, -3, 14, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(px - 3, -4.5, 8, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Underside of the canopy first (darker, seen between the ribs).
+    const R = 70;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(px, canopyY + 14, R, 9, 0, 0, Math.PI);
+    ctx.fill();
+    const gores = 8;
+    for (let i = 0; i < gores; i++) {
+      const a0 = Math.PI + (i / gores) * Math.PI;
+      const a1 = Math.PI + ((i + 1) / gores) * Math.PI;
+      const x0 = px + Math.cos(a0) * R;
+      const x1 = px + Math.cos(a1) * R;
+      const y0 = canopyY + 14 + Math.sin(a0) * 9;
+      const y1 = canopyY + 14 + Math.sin(a1) * 9;
+      const c = i % 2 === 0 ? 0xc0392b : 0xf7f1e3;
+      // Each gore is shaded by its angle to the light (upper left).
+      const mid = (a0 + a1) / 2;
+      const lit = -Math.cos(mid) * 0.5 + 0.1;
+      ctx.fillStyle = vGradient(ctx, canopyY - 22, canopyY + 18, [
+        [0, css(c, 0.28 + lit * 0.2)],
+        [0.6, css(c, lit * 0.25)],
+        [1, css(c, -0.28 + lit * 0.2)],
+      ]);
       ctx.beginPath();
-      ctx.moveTo(36, canopyY - 18);
-      ctx.lineTo(36 + Math.cos(a0) * 86, canopyY + 12 + Math.sin(a0) * 6);
-      ctx.lineTo(36 + Math.cos(a1) * 86, canopyY + 12 + Math.sin(a1) * 6);
+      ctx.moveTo(px, canopyY - 20);
+      ctx.quadraticCurveTo((px + x0) / 2 - 2, canopyY - 6 + Math.sin(a0) * 4, x0, y0);
+      // Scalloped hem between the ribs.
+      ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) + 7, x1, y1);
+      ctx.quadraticCurveTo((px + x1) / 2 + 2, canopyY - 6 + Math.sin(a1) * 4, px, canopyY - 20);
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
-    ctx.fillRect(-50, canopyY + 10, 172, 4);
-    // Lectern.
-    ctx.fillStyle = vGradient(ctx, -96, 0, [
-      [0, '#8a5a34'],
-      [1, '#5a3a20'],
+    ctx.strokeStyle = 'rgba(40,20,15,0.35)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= gores; i++) {
+      const a = Math.PI + (i / gores) * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(px, canopyY - 20);
+      ctx.quadraticCurveTo(px + Math.cos(a) * R * 0.5 - 2, canopyY - 6 + Math.sin(a) * 4, px + Math.cos(a) * R, canopyY + 14 + Math.sin(a) * 9);
+      ctx.stroke();
+    }
+    ctx.fillStyle = radial(ctx, px - 1, canopyY - 26, 0, 5, [
+      [0, '#ffffff'],
+      [1, '#8d9399'],
     ]);
     ctx.beginPath();
-    ctx.moveTo(-34, 0);
-    ctx.lineTo(-26, -86);
-    ctx.lineTo(26, -86);
-    ctx.lineTo(34, 0);
+    ctx.arc(px, canopyY - 24, 4, 0, Math.PI * 2);
+    ctx.fill();
+    // --- Lectern: a box with a sloped top, seen from above and from the front, plus its right side.
+    const w = 70;
+    const h = 90;
+    const x0 = -w / 2;
+    ctx.fillStyle = vGradient(ctx, -h, 0, [
+      [0, '#6a4426'],
+      [1, '#3c2412'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(x0 + w, -h + 6);
+    ctx.lineTo(x0 + w + 12, -h - 6);
+    ctx.lineTo(x0 + w + 12, -12);
+    ctx.lineTo(x0 + w, 0);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = vGradient(ctx, -102, -84, [
-      [0, '#b07848'],
+    // Front face: planks with grain, darker toward the foot.
+    ctx.fillStyle = vGradient(ctx, -h, 0, [
+      [0, '#9b6a3e'],
+      [1, '#5e3d22'],
+    ]);
+    ctx.fillRect(x0, -h + 4, w, h - 4);
+    for (let i = 0; i < 5; i++) {
+      const px0 = x0 + (i * w) / 5;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)';
+      ctx.fillRect(px0, -h + 4, w / 5, h - 4);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(px0, -h + 4, 1.4, h - 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(px0 + 1.4, -h + 4, 1, h - 4);
+    }
+    ctx.strokeStyle = 'rgba(40,20,8,0.18)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 14; i++) {
+      const gx = x0 + 3 + random() * (w - 6);
+      const gy = -h + 8 + random() * (h - 20);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + (random() - 0.5) * 3, gy + 8 + random() * 14);
+      ctx.stroke();
+    }
+    ctx.fillStyle = vGradient(ctx, -58, -50, [
+      [0, css(street.trim, 0.12)],
+      [1, css(street.trim, -0.25)],
+    ]);
+    ctx.fillRect(x0, -58, w, 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(x0, -58, w, 1.2);
+    // Sloped top: its writing surface seen from above, lit, with a raised front lip.
+    ctx.fillStyle = vGradient(ctx, -h - 16, -h + 4, [
+      [0, '#d19a62'],
+      [1, '#b07846'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(x0 - 3, -h + 4);
+    ctx.lineTo(x0 + 6, -h - 14);
+    ctx.lineTo(x0 + w + 6, -h - 14);
+    ctx.lineTo(x0 + w + 12, -h - 6);
+    ctx.lineTo(x0 + w + 3, -h + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x0 + 6, -h - 14, w, 1.4);
+    ctx.fillStyle = vGradient(ctx, -h + 1, -h + 6, [
+      [0, '#e8c08a'],
       [1, '#7a4e2c'],
     ]);
-    ctx.beginPath();
-    ctx.moveTo(-34, -86);
-    ctx.lineTo(-30, -102);
-    ctx.lineTo(30, -102);
-    ctx.lineTo(34, -86);
-    ctx.closePath();
+    roundRect(ctx, x0 - 3, -h + 1, w + 6, 5, 2);
     ctx.fill();
-    ctx.fillStyle = css(street.trim, -0.1);
-    ctx.fillRect(-26, -60, 52, 6);
-    // Key box with little keys on hooks.
-    ctx.fillStyle = '#2d2d33';
-    roundRect(ctx, -18, -48, 36, 30, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x0, -h + 4, 1.8, h - 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(x0 + w - 2, -h + 4, 2, h - 4);
+    // Key board: a dark panel set into the front with brass hooks and colored keys, each with a shadow.
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    roundRect(ctx, -19, -48, 40, 32, 3);
     ctx.fill();
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = ['#e8b730', '#c94b4b', '#4f95f0', '#5fae4a'][i];
-      ctx.fillRect(-13 + i * 8, -42, 4, 10);
+    ctx.fillStyle = vGradient(ctx, -49, -17, [
+      [0, '#3a3a42'],
+      [1, '#1f1f25'],
+    ]);
+    roundRect(ctx, -20, -49, 40, 32, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, -19.5, -48.5, 39, 31, 3);
+    ctx.stroke();
+    const keyColors = ['#e8b730', '#c94b4b', '#4f95f0', '#5fae4a', '#e8b730', '#c94b4b', '#4f95f0', '#5fae4a'];
+    for (let i = 0; i < 8; i++) {
+      const kx = -14 + (i % 4) * 9.3;
+      const ky = -42 + Math.floor(i / 4) * 14;
+      ctx.fillStyle = '#d9b44a';
+      ctx.beginPath();
+      ctx.arc(kx + 2, ky, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      roundRect(ctx, kx + 0.8, ky + 2.2, 4.4, 8.4, 1.5);
+      ctx.fill();
+      ctx.fillStyle = keyColors[i];
+      roundRect(ctx, kx, ky + 1.5, 4.4, 8.4, 1.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillRect(kx + 0.5, ky + 2, 1, 6);
     }
-    ctx.fillStyle = '#f4efe2';
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('VALET', 0, -66);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(30,15,5,0.6)';
+    ctx.fillText('VALET', 0.8, -66.5);
+    ctx.fillStyle = '#f4efe2';
+    ctx.fillText('VALET', 0, -67.5);
+    // Foot: a dark plinth so it sits on the ground.
+    ctx.fillStyle = vGradient(ctx, -6, 0, [
+      [0, '#3d2814'],
+      [1, '#1c1209'],
+    ]);
+    ctx.fillRect(x0 - 2, -6, w + 4, 6);
   });
 }
 
-// A low brick wall with clipped shrubs along the front of the lot. Origin: top-left at WALL_TOP - 40.
+// A low brick wall with clipped hedges along the front of the lot. Origin: top-left at WALL_TOP - 40.
 export function lotWallTexture(scene: Phaser.Scene, street: StreetTheme): string {
   const height = LOT.bottom - WALL_TOP + 40;
-  return paintTexture(scene, `lot-wall-${street.tree.leaf.toString(16)}`, GAME_WIDTH, height, (ctx) => {
+  return paintTexture(scene, `lot-wall3d-${street.tree.leaf.toString(16)}`, GAME_WIDTH, height, (ctx) => {
     ctx.translate(0, -(WALL_TOP - 40));
     const random = seeded(53);
-    // Shrubs behind the wall.
+    const leaf = street.tree.leaf;
+    // Hedges behind the wall: several clumps per bush, dark inside, lit on the upper left, with leaf specks.
     for (let x = 20; x < GAME_WIDTH; x += 70 + random() * 30) {
       const r = 30 + random() * 12;
-      ctx.fillStyle = radial(ctx, x - 8, WALL_TOP - r * 0.6, 2, r * 1.2, [
-        [0, css(street.tree.leaf, 0.25)],
-        [1, css(street.tree.leaf, -0.3)],
-      ]);
-      ellipse(ctx, x, WALL_TOP - r * 0.3, r * 1.1, r);
-      ctx.fill();
+      for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < 3; i++) {
+          const cx = x + (i - 1) * r * 0.7 + (random() - 0.5) * 8;
+          const cy = WALL_TOP - r * (layer === 0 ? 0.55 : 0.28) + (random() - 0.5) * 4;
+          const rr = r * (layer === 0 ? 0.8 : 0.68);
+          ctx.fillStyle = radial(
+            ctx,
+            cx,
+            cy,
+            1,
+            rr * 1.2,
+            [
+              [0, css(leaf, layer === 0 ? 0.08 : 0.3)],
+              [0.55, css(leaf, layer === 0 ? -0.12 : 0.02)],
+              [1, css(leaf, layer === 0 ? -0.5 : -0.38)],
+            ],
+            cx - rr * 0.35,
+            cy - rr * 0.4,
+          );
+          ellipse(ctx, cx, cy, rr * 1.1, rr);
+          ctx.fill();
+          for (let l = 0; l < 7; l++) {
+            const lx = cx + (random() - 0.5) * rr * 1.5;
+            const ly = cy + (random() - 0.5) * rr * 1.2;
+            ctx.fillStyle = random() < 0.5 ? css(leaf, 0.42, 0.8) : css(leaf, -0.4, 0.8);
+            ellipse(ctx, lx, ly, 2.8 + random() * 2.4, 1.8 + random() * 1.4);
+            ctx.fill();
+          }
+        }
+      }
     }
-    // Wall: coping and two courses of brick.
-    ctx.fillStyle = vGradient(ctx, WALL_TOP, WALL_TOP + 40, [
-      [0, '#a5543a'],
-      [1, '#7d3a26'],
-    ]);
-    ctx.fillRect(0, WALL_TOP, GAME_WIDTH, 40);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    // The wall's face: 3 courses of individual bricks in a running bond, mortar between them.
+    const faceTop = WALL_TOP + 6;
+    const faceH = 36;
+    ctx.fillStyle = '#4a2a20';
+    ctx.fillRect(0, faceTop, GAME_WIDTH, faceH);
+    const course = 12;
     for (let row = 0; row < 3; row++) {
-      const y = WALL_TOP + 8 + row * 11;
-      ctx.fillRect(0, y, GAME_WIDTH, 1.5);
-      for (let x = row % 2 === 0 ? 0 : 18; x < GAME_WIDTH; x += 36) ctx.fillRect(x, y, 1.5, 11);
+      const y = faceTop + row * course;
+      for (let x = row % 2 === 0 ? 0 : -18; x < GAME_WIDTH; x += 36) {
+        const tone = (random() - 0.5) * 0.22 + (random() < 0.07 ? -0.14 : 0);
+        ctx.fillStyle = vGradient(ctx, y, y + course, [
+          [0, css(0xb25f42, tone + 0.14)],
+          [0.5, css(0xa5543a, tone)],
+          [1, css(0x7d3a26, tone - 0.1)],
+        ]);
+        roundRect(ctx, x + 1.2, y + 1.2, 33.6, course - 2.4, 1.5);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,230,200,0.3)';
+        ctx.fillRect(x + 2, y + 1.2, 32, 1.2);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(x + 2, y + course - 2.6, 32, 1.4);
+        if (random() < 0.5) {
+          ctx.fillStyle = 'rgba(0,0,0,0.1)';
+          ctx.fillRect(x + 4 + random() * 24, y + 4 + random() * 4, 3, 1.6);
+        }
+      }
     }
-    ctx.fillStyle = vGradient(ctx, WALL_TOP - 8, WALL_TOP + 4, [
-      [0, '#e6e1d6'],
-      [1, '#b9b3a7'],
+    // Piers every so often: a slightly wider column.
+    for (let x = 90; x < GAME_WIDTH; x += 270) {
+      ctx.fillStyle = vGradient(ctx, faceTop, faceTop + faceH, [
+        [0, '#b05c40'],
+        [1, '#7a3822'],
+      ]);
+      ctx.fillRect(x - 14, faceTop - 3, 28, faceH + 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x + 12, faceTop, 2.5, faceH);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(x - 14, faceTop - 3, 2, faceH + 3);
+      for (let r = 1; r < 3; r++) {
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillRect(x - 14, faceTop + r * course - 0.8, 28, 1.6);
+      }
+    }
+    // Coping: stone slabs with a lit top face, a rounded front lip and joints.
+    ctx.fillStyle = vGradient(ctx, WALL_TOP - 8, WALL_TOP - 1, [
+      [0, '#f1ede4'],
+      [1, '#d4cfc3'],
     ]);
-    ctx.fillRect(0, WALL_TOP - 6, GAME_WIDTH, 10);
-    ctx.fillStyle = vGradient(ctx, WALL_TOP + 40, WALL_TOP + 56, [
-      [0, 'rgba(0,0,0,0.3)'],
+    ctx.fillRect(0, WALL_TOP - 8, GAME_WIDTH, 8);
+    ctx.fillStyle = vGradient(ctx, WALL_TOP - 1, WALL_TOP + 7, [
+      [0, '#cfc9bc'],
+      [0.5, '#a39d90'],
+      [1, '#6d685e'],
+    ]);
+    ctx.fillRect(0, WALL_TOP - 1, GAME_WIDTH, 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(0, WALL_TOP - 8, GAME_WIDTH, 1.2);
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillRect(0, WALL_TOP + 7, GAME_WIDTH, 2);
+    for (let x = 60; x < GAME_WIDTH; x += 120) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x, WALL_TOP - 8, 1.8, 15);
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.fillRect(x + 1.8, WALL_TOP - 8, 1, 8);
+    }
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.3)';
+      ctx.fillRect(random() * GAME_WIDTH, WALL_TOP - 7 + random() * 6, 2, 1.2);
+    }
+    // The wall's shadow on the grass in front.
+    ctx.fillStyle = vGradient(ctx, WALL_TOP + 42, WALL_TOP + 62, [
+      [0, 'rgba(0,0,0,0.42)'],
       [1, 'rgba(0,0,0,0)'],
     ]);
-    ctx.fillRect(0, WALL_TOP + 40, GAME_WIDTH, 16);
+    ctx.fillRect(0, WALL_TOP + 42, GAME_WIDTH, 20);
+    // Grass tufts at the foot.
+    for (let i = 0; i < 260; i++) {
+      const gx = random() * GAME_WIDTH;
+      const gy = WALL_TOP + 44 + random() * 8;
+      ctx.strokeStyle = random() < 0.5 ? '#6f9f4f' : '#3f6c2c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + (random() - 0.5) * 3, gy - 4 - random() * 5);
+      ctx.stroke();
+    }
   });
 }

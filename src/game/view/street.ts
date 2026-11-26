@@ -148,10 +148,9 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
   ctx.rect(0, top, GAME_WIDTH, bottom - top);
   ctx.clip();
   const random = seeded(Math.round(top));
-  ctx.fillStyle = vGradient(ctx, top, bottom, [
-    [0, css(street.pavingA, -0.06)],
-    [1, css(street.pavingA, 0.04)],
-  ]);
+  // Everything below is laid over dark joints: each stone is a little proud of them, lit on its
+  // upper left and shaded on its lower right, so the paving has real relief.
+  ctx.fillStyle = css(street.pavingA, -0.52);
   ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
 
   if (street.paving === 'slabs') {
@@ -164,63 +163,135 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
         const b = perspectiveX(x0 + 90, top, y);
         const c = perspectiveX(x0 + 90, top, y + rowHeight);
         const d = perspectiveX(x0, top, y + rowHeight);
+        if (b < -10 || a > GAME_WIDTH + 10) continue;
         const tone = (random() - 0.5) * 0.1;
-        ctx.fillStyle = vGradient(ctx, y, y + rowHeight, [
-          [0, css(row % 3 === 1 ? street.pavingB : street.pavingA, tone + 0.04)],
-          [1, css(row % 3 === 1 ? street.pavingB : street.pavingA, tone - 0.04)],
-        ]);
-        ctx.beginPath();
-        ctx.moveTo(a + 1.5, y + 1.5);
-        ctx.lineTo(b - 1.5, y + 1.5);
-        ctx.lineTo(c - 1.5, y + rowHeight - 1.5);
-        ctx.lineTo(d + 1.5, y + rowHeight - 1.5);
-        ctx.closePath();
+        const color = row % 3 === 1 ? street.pavingB : street.pavingA;
+        const quad = (g: number) => {
+          ctx.beginPath();
+          ctx.moveTo(a + g, y + g);
+          ctx.lineTo(b - g, y + g);
+          ctx.lineTo(c - g, y + rowHeight - g);
+          ctx.lineTo(d + g, y + rowHeight - g);
+          ctx.closePath();
+        };
+        // Shadow in the joint on the lower right.
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.save();
+        ctx.translate(1.5, 2);
+        quad(2);
         ctx.fill();
-        // A lit upper edge and a worn speckle or two.
-        ctx.fillStyle = 'rgba(255,255,255,0.14)';
-        ctx.fillRect(a + 2, y + 2, b - a - 4, 2);
-        for (let i = 0; i < 3; i++) {
-          ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.07)';
+        ctx.restore();
+        ctx.fillStyle = vGradient(ctx, y, y + rowHeight, [
+          [0, css(color, tone + 0.1)],
+          [0.5, css(color, tone + 0.02)],
+          [1, css(color, tone - 0.09)],
+        ]);
+        quad(1.8);
+        ctx.fill();
+        // Slightly domed: a soft light on the upper left half.
+        ctx.save();
+        quad(1.8);
+        ctx.clip();
+        ctx.fillStyle = radial(ctx, a + (b - a) * 0.3, y + rowHeight * 0.3, 2, (b - a) * 0.8, [
+          [0, 'rgba(255,255,255,0.12)'],
+          [1, 'rgba(255,255,255,0)'],
+        ]);
+        ctx.fillRect(a - 4, y, b - a + 8, rowHeight);
+        ctx.restore();
+        // Lit top and left edges, dark bottom and right edges.
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+        ctx.beginPath();
+        ctx.moveTo(d + 2.2, y + rowHeight - 2.4);
+        ctx.lineTo(a + 2.2, y + 2.2);
+        ctx.lineTo(b - 2.4, y + 2.2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.moveTo(b - 2, y + 2.8);
+        ctx.lineTo(c - 2.2, y + rowHeight - 2.2);
+        ctx.lineTo(d + 2.8, y + rowHeight - 2.2);
+        ctx.stroke();
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
           ellipse(ctx, a + 8 + random() * (b - a - 16), y + 8 + random() * (rowHeight - 16), 2 + random() * 4, 1.5 + random() * 2);
           ctx.fill();
         }
       }
     }
   } else if (street.paving === 'cobbles') {
-    // Rounded setts in staggered rows, each lit from above.
+    // Rounded setts in staggered rows, each domed and lit from above left.
     const rowHeight = 17;
     for (let y = top, row = 0; y < bottom + rowHeight; y += rowHeight, row++) {
       for (let x = row % 2 === 0 ? -10 : 2; x < GAME_WIDTH + 20; ) {
         const w = 20 + random() * 8;
         const color = random() < 0.5 ? street.pavingA : street.pavingB;
         const tone = (random() - 0.5) * 0.16;
-        ctx.fillStyle = vGradient(ctx, y, y + rowHeight, [
-          [0, css(color, tone + 0.18)],
-          [0.5, css(color, tone)],
-          [1, css(color, tone - 0.2)],
-        ]);
-        roundRect(ctx, x + 1.5, y + 1.5, w - 3, rowHeight - 3, 6);
+        // Shadow in the joint, lower right.
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        roundRect(ctx, x + 2.6, y + 3.4, w - 3, rowHeight - 3, 6);
         ctx.fill();
+        ctx.fillStyle = radial(
+          ctx,
+          x + w * 0.5,
+          y + rowHeight * 0.55,
+          1,
+          w * 0.62,
+          [
+            [0, css(color, tone + 0.3)],
+            [0.5, css(color, tone + 0.04)],
+            [1, css(color, tone - 0.34)],
+          ],
+          x + w * 0.36,
+          y + rowHeight * 0.3,
+        );
+        roundRect(ctx, x + 1.2, y + 1.4, w - 3, rowHeight - 3, 6);
+        ctx.fill();
+        // Bright rim on the upper left edge.
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(x + 7.2, y + 7.6, 5.4, Math.PI, Math.PI * 1.5);
+        ctx.lineTo(x + w - 8, y + 2.2);
+        ctx.stroke();
+        for (let i = 0; i < 2; i++) {
+          ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)';
+          ellipse(ctx, x + 5 + random() * (w - 10), y + 4 + random() * (rowHeight - 8), 1.5 + random() * 2, 1 + random());
+          ctx.fill();
+        }
         x += w;
       }
     }
-    // Dark joints between the setts read as depth.
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    for (let y = top + rowHeight - 1; y < bottom; y += rowHeight) ctx.fillRect(0, y, GAME_WIDTH, 2);
   } else if (street.paving === 'bricks') {
     const rowHeight = 22;
     for (let y = top, row = 0; y < bottom; y += rowHeight, row++) {
       for (let x = row % 2 === 0 ? -24 : 0; x < GAME_WIDTH; x += 48) {
         const color = random() < 0.35 ? street.pavingB : street.pavingA;
+        const tone = (random() - 0.5) * 0.1;
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        roundRect(ctx, x + 2.5, y + 3, 45, rowHeight - 3, 2);
+        ctx.fill();
         ctx.fillStyle = vGradient(ctx, y, y + rowHeight, [
-          [0, css(color, 0.08 + (random() - 0.5) * 0.1)],
-          [1, css(color, -0.08)],
+          [0, css(color, tone + 0.14)],
+          [0.5, css(color, tone + 0.02)],
+          [1, css(color, tone - 0.12)],
         ]);
-        ctx.fillRect(x + 1.5, y + 1.5, 45, rowHeight - 3);
+        roundRect(ctx, x + 1.5, y + 1.5, 45, rowHeight - 3, 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.fillRect(x + 2.5, y + 1.5, 43, 1.4);
+        ctx.fillRect(x + 1.5, y + 2.5, 1.4, rowHeight - 5);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.fillRect(x + 3, y + rowHeight - 3.2, 43, 1.6);
+        ctx.fillRect(x + 45, y + 3, 1.6, rowHeight - 5);
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+          ctx.fillRect(x + 4 + random() * 38, y + 4 + random() * (rowHeight - 8), 3, 2);
+        }
       }
     }
   } else if (street.paving === 'waves') {
-    // Black and white stone waves, like a seaside promenade.
+    // Black and white stone waves, like a seaside promenade, set in a mosaic of small stones.
     ctx.fillStyle = css(street.pavingA);
     ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
     ctx.fillStyle = css(street.pavingB);
@@ -235,61 +306,173 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
       ctx.closePath();
       ctx.fill();
     }
-    // The tiny stones of the mosaic.
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)';
-      ctx.fillRect(random() * GAME_WIDTH, top + random() * (bottom - top), 3, 2);
+    // The tiny stones of the mosaic, each with a lit top and a dark underside.
+    for (let i = 0; i < 3400; i++) {
+      const sx = random() * GAME_WIDTH;
+      const sy = top + random() * (bottom - top);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(sx + 1, sy + 1.5, 3.4, 2.4);
+      ctx.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
+      ctx.fillRect(sx, sy, 3.2, 2.2);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(sx, sy, 3.2, 0.8);
+    }
+    // A fine dark line along every wave edge.
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = 1.6;
+    for (let band = top - 40; band < bottom + 40; band += 62) {
+      [0, 24].forEach((off, k) => {
+        ctx.beginPath();
+        for (let x = 0; x <= GAME_WIDTH; x += 8) {
+          const y = band + off + Math.sin((x / 150) * Math.PI * 2 + k * 0.5) * 15;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      });
     }
   }
+  // A soft gradient over everything: darker under the front wall, lighter toward the street.
+  ctx.fillStyle = vGradient(ctx, top, bottom, [
+    [0, 'rgba(0,0,0,0.06)'],
+    [1, 'rgba(255,255,255,0.04)'],
+  ]);
+  ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
   ctx.restore();
 }
 
+// A tree pit with a cast iron grate set into the stone, lower than the paving around it.
 function paintTreePit(ctx: Ctx): void {
   const w = 120;
   const h = 34;
   const x = TREE.x - w / 2;
   const y = TREE.y - h + 6;
-  ctx.fillStyle = '#4a3a2a';
+  // The stone frame, lit on its upper left.
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  roundRect(ctx, x - 3, y - 3, w + 6, h + 7, 5);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, y - 4, y + h + 2, [
+    [0, '#cfc9bc'],
+    [1, '#8f897d'],
+  ]);
+  roundRect(ctx, x - 4, y - 4, w + 8, h + 7, 5);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, y, y + h, [
+    [0, '#1a1410'],
+    [1, '#3a2d22'],
+  ]);
   roundRect(ctx, x, y, w, h, 3);
   ctx.fill();
-  // A cast iron grate around the trunk.
+  // The grate bars, each lit on its left and top.
+  const bars = 10;
+  for (let i = 0; i < bars; i++) {
+    const bx = x + 4 + (i * (w - 8)) / bars;
+    ctx.fillStyle = hGradient(ctx, bx, bx + 8, [
+      [0, '#6b6965'],
+      [0.35, '#45433f'],
+      [1, '#1e1d1b'],
+    ]);
+    ctx.fillRect(bx, y + 2, 8.5, h - 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(bx, y + 2, 1.4, h - 4);
+  }
+  ctx.fillStyle = vGradient(ctx, y, y + h, [
+    [0, '#5a5854'],
+    [1, '#2a2927'],
+  ]);
+  ctx.fillRect(x + 2, y + h / 2 - 2, w - 4, 4);
   ctx.strokeStyle = '#2c2a28';
   ctx.lineWidth = 3;
-  roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 3);
+  roundRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 3);
   ctx.stroke();
-  ctx.lineWidth = 1.5;
-  for (let i = 1; i < 10; i++) {
-    ctx.beginPath();
-    ctx.moveTo(x + (w * i) / 10, y + 3);
-    ctx.lineTo(x + (w * i) / 10, y + h - 3);
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fillRect(x + 3, y + 3, w - 6, 1.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(x + 3, y + 1, w - 6, 1.4);
+  // Soil in the round opening for the trunk.
+  ctx.fillStyle = radial(ctx, TREE.x + 4, y + h / 2, 0, 20, [
+    [0, '#4a3624'],
+    [1, '#241a12'],
+  ]);
+  ellipse(ctx, TREE.x + 2, y + h / 2, 18, 9);
+  ctx.fill();
 }
 
-// A granite curb: its top, and its face when it faces the viewer.
+// A granite curb block: its top, and its vertical face down to the road when it faces the viewer.
 function paintCurb(ctx: Ctx, y: number, withFace: boolean): void {
-  ctx.fillStyle = vGradient(ctx, y, y + 12, [
-    [0, '#e4e1da'],
-    [1, '#c3bfb6'],
+  const topH = 10;
+  const faceH = 12;
+  const block = 150;
+  // Top face: a lit slab, brighter at its outer lip.
+  ctx.fillStyle = vGradient(ctx, y, y + topH, [
+    [0, '#d4d0c7'],
+    [0.5, '#e8e5de'],
+    [1, '#f1eee8'],
   ]);
-  ctx.fillRect(0, y, GAME_WIDTH, 12);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let x = 120; x < GAME_WIDTH; x += 150) ctx.fillRect(x, y, 2, withFace ? 22 : 12);
-  if (!withFace) return;
-  ctx.fillStyle = vGradient(ctx, y + 12, y + 22, [
-    [0, '#9d998f'],
-    [1, '#6f6b63'],
-  ]);
-  ctx.fillRect(0, y + 12, GAME_WIDTH, 10);
+  ctx.fillRect(0, y, GAME_WIDTH, topH);
+  // Fine grain of the granite.
+  const random = seeded(Math.round(y));
+  for (let i = 0; i < 520; i++) {
+    ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.18)';
+    ctx.fillRect(random() * GAME_WIDTH, y + random() * (withFace ? topH : topH + 1), 1.6, 1.2);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, y + topH - 1.6, GAME_WIDTH, 1.6);
+  if (withFace) {
+    // Vertical face: shaded under the lip, darker toward the gutter.
+    ctx.fillStyle = vGradient(ctx, y + topH, y + topH + faceH, [
+      [0, '#a8a499'],
+      [0.35, '#8d897f'],
+      [1, '#5d5a53'],
+    ]);
+    ctx.fillRect(0, y + topH, GAME_WIDTH, faceH);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(0, y + topH, GAME_WIDTH, 2);
+    // Wear and a few chips.
+    for (let i = 0; i < 160; i++) {
+      ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.1)';
+      ctx.fillRect(random() * GAME_WIDTH, y + topH + 2 + random() * (faceH - 3), 2, 1.3);
+    }
+  }
+  // Joints between the blocks, with a chamfered lit edge on one side.
+  for (let x = 120; x < GAME_WIDTH; x += block) {
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fillRect(x, y, 2, topH + (withFace ? faceH : 0));
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(x + 2, y, 1.2, topH);
+  }
+}
+
+// A gutter pan along a curb: a concrete channel lower than the road, with the curb's shadow in it.
+function paintGutter(ctx: Ctx, y: number, nearCurb: boolean): void {
+  const h = 11;
+  ctx.fillStyle = vGradient(ctx, y, y + h, nearCurb ? [[0, '#6b6962'], [1, '#8f8c84']] : [[0, '#8f8c84'], [1, '#6b6962']]);
+  ctx.fillRect(0, y, GAME_WIDTH, h);
+  // The lip where the road meets the pan, lit.
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(0, nearCurb ? y + h - 1.4 : y, GAME_WIDTH, 1.4);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, nearCurb ? y + h : y - 1.4, GAME_WIDTH, 1.4);
+  // Joints in the concrete.
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let x = 80; x < GAME_WIDTH; x += 150) ctx.fillRect(x, y, 1.6, h);
+  // The curb's shadow lies on the pan (light from the upper left, so strongest next to the face).
+  if (nearCurb) {
+    ctx.fillStyle = vGradient(ctx, y, y + 8, [
+      [0, 'rgba(0,0,0,0.45)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    ctx.fillRect(0, y, GAME_WIDTH, 8);
+  }
+  // Soft shade on the road beside the pan.
+  ctx.fillStyle = vGradient(ctx, nearCurb ? y + h : y - 14, nearCurb ? y + h + 14 : y, nearCurb ? [[0, 'rgba(0,0,0,0.28)'], [1, 'rgba(0,0,0,0)']] : [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]);
+  ctx.fillRect(0, nearCurb ? y + h : y - 14, GAME_WIDTH, 14);
 }
 
 function paintRoad(ctx: Ctx, street: StreetTheme): void {
   const top = STREET.roadTop;
   const bottom = STREET.roadBottom;
   const random = seeded(11);
-  if (street.road === 'cobbles') {
+  const asphalt = street.road !== 'cobbles';
+  if (!asphalt) {
     paintPavement(ctx, { ...street, paving: 'cobbles', pavingA: 0x56524e, pavingB: 0x45413d }, top, bottom);
   } else {
     ctx.fillStyle = vGradient(ctx, top, bottom, [
@@ -298,12 +481,51 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
       [1, '#4a4b4e'],
     ]);
     ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
-    // Aggregate: thousands of tiny light and dark grains.
-    for (let i = 0; i < 9000; i++) {
-      ctx.fillStyle = random() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.09)';
-      ctx.fillRect(random() * GAME_WIDTH, top + random() * (bottom - top), 1.5 + random() * 1.5, 1.2);
+    // Large soft mottling: asphalt is never one even grey.
+    for (let i = 0; i < 40; i++) {
+      const x = random() * GAME_WIDTH;
+      const y = top + random() * (bottom - top);
+      const r = 40 + random() * 90;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1.8, 0.5);
+      ctx.fillStyle = radial(ctx, 0, 0, 0, r, [
+        [0, random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)'],
+        [1, 'rgba(0,0,0,0)'],
+      ]);
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
     }
-    // Soft stains of oil and newer asphalt.
+    // Aggregate: thousands of tiny light and dark grains, some with a lit top.
+    for (let i = 0; i < 11000; i++) {
+      const gx = random() * GAME_WIDTH;
+      const gy = top + random() * (bottom - top);
+      const light = random() < 0.5;
+      ctx.fillStyle = light ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)';
+      ctx.fillRect(gx, gy, 1.5 + random() * 1.8, 1.2);
+      if (light && random() < 0.3) {
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(gx + 0.6, gy + 1.2, 2, 0.8);
+      }
+    }
+    // Patches of newer asphalt: slightly darker, with soft ragged edges.
+    [
+      [380, top + 40, 190, 52],
+      [60, top + 190, 130, 36],
+      [880, top + 150, 150, 60],
+    ].forEach(([px, py, pw, ph]) => {
+      ctx.save();
+      ctx.translate(px + pw / 2, py + ph / 2);
+      ctx.scale(1, ph / pw);
+      ctx.fillStyle = radial(ctx, 0, 0, pw * 0.2, pw / 2, [
+        [0, 'rgba(14,14,16,0.16)'],
+        [0.8, 'rgba(14,14,16,0.1)'],
+        [1, 'rgba(14,14,16,0)'],
+      ]);
+      ctx.fillRect(-pw / 2, -pw / 2, pw, pw);
+      ctx.restore();
+    });
+    // Soft stains of oil.
     for (let i = 0; i < 7; i++) {
       const x = random() * GAME_WIDTH;
       const y = top + 30 + random() * (bottom - top - 60);
@@ -318,49 +540,81 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.restore();
     }
-    ctx.strokeStyle = 'rgba(15,15,15,0.25)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 4; i++) {
+    // Cracks: a dark line with a light edge beside it, so they read as cuts into the surface.
+    for (let i = 0; i < 6; i++) {
       let x = random() * GAME_WIDTH;
       let y = top + 30 + random() * (bottom - top - 60);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 6; s++) {
+      const pts: [number, number][] = [[x, y]];
+      for (let s = 0; s < 7; s++) {
         x += 8 + random() * 14;
-        y += (random() - 0.5) * 10;
-        ctx.lineTo(x, y);
+        y += (random() - 0.5) * 11;
+        pts.push([x, y]);
       }
-      ctx.stroke();
+      [[1.2, 0, 'rgba(255,255,255,0.12)'], [0, 0, 'rgba(10,10,12,0.5)']].forEach(([dy, , color], k) => {
+        ctx.strokeStyle = color as string;
+        ctx.lineWidth = k === 0 ? 1 : 1.3;
+        ctx.beginPath();
+        pts.forEach(([px, py], j) => (j === 0 ? ctx.moveTo(px, py + (dy as number)) : ctx.lineTo(px, py + (dy as number))));
+        ctx.stroke();
+      });
     }
+    // Tar seams: long thin sealed joints across the road.
+    [top + 66, bottom - 70].forEach((sy, k) => {
+      ctx.strokeStyle = 'rgba(8,8,10,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      for (let x = 0; x <= GAME_WIDTH; x += 40) ctx.lineTo(x, sy + Math.sin(x / 90 + k) * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, sy + 2);
+      for (let x = 0; x <= GAME_WIDTH; x += 40) ctx.lineTo(x, sy + 2 + Math.sin(x / 90 + k) * 2);
+      ctx.stroke();
+    });
   }
-  // Wheel tracks: each lane is a little darker where the tyres run.
+  // Wheel tracks: each lane is polished and a little darker where the tyres run.
   STREET.lanes.forEach((lane) =>
     [-34, 34].forEach((dy) => {
-      ctx.fillStyle = vGradient(ctx, lane + dy - 12, lane + dy + 12, [
+      ctx.fillStyle = vGradient(ctx, lane + dy - 13, lane + dy + 13, [
         [0, 'rgba(0,0,0,0)'],
-        [0.5, 'rgba(0,0,0,0.08)'],
+        [0.5, 'rgba(0,0,0,0.1)'],
         [1, 'rgba(0,0,0,0)'],
       ]);
-      ctx.fillRect(0, lane + dy - 12, GAME_WIDTH, 24);
+      ctx.fillRect(0, lane + dy - 13, GAME_WIDTH, 26);
+      ctx.fillStyle = vGradient(ctx, lane + dy - 4, lane + dy + 4, [
+        [0, 'rgba(255,255,255,0)'],
+        [0.5, 'rgba(255,255,255,0.03)'],
+        [1, 'rgba(255,255,255,0)'],
+      ]);
+      ctx.fillRect(0, lane + dy - 4, GAME_WIDTH, 8);
     }),
   );
   // Gutters along both curbs.
-  ctx.fillStyle = vGradient(ctx, top, top + 14, [
-    [0, 'rgba(0,0,0,0.35)'],
-    [1, 'rgba(0,0,0,0)'],
-  ]);
-  ctx.fillRect(0, top, GAME_WIDTH, 14);
-  paintDrain(ctx, 560, top + 3);
+  paintGutter(ctx, top - 1, true);
+  paintGutter(ctx, bottom - 10, false);
+  paintDrain(ctx, 560, top + 0);
   paintManhole(ctx, 260, STREET.lanes[1] - 10);
 
-  // Markings.
+  // Markings: paint lying on the surface, thin and worn, eroded at the edges and polished by tyres.
+  const asphaltFill = ['rgba(78,79,82,0.55)', 'rgba(60,61,64,0.45)'];
   const paint = (x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = rgba(street.roadLine, 0.88);
+    ctx.fillStyle = rgba(street.roadLine, 0.86);
     ctx.fillRect(x, y, w, h);
-    // Worn by traffic.
-    for (let i = 0; i < (w * h) / 30; i++) {
-      ctx.fillStyle = 'rgba(60,60,62,0.35)';
-      ctx.fillRect(x + random() * w, y + random() * h, 2, 1.5);
+    // A faint shadow line below the top edge: the paint has a little thickness.
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(x, y + h, w, 1.2);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(x, y, w, 1);
+    // Worn by traffic: asphalt showing through in specks, denser along the edges.
+    for (let i = 0; i < (w * h) / 14; i++) {
+      ctx.fillStyle = asphaltFill[i % 2];
+      ctx.fillRect(x + random() * w, y + random() * h, 1.5 + random() * 2, 1.2 + random());
+    }
+    for (let i = 0; i < w / 5; i++) {
+      ctx.fillStyle = asphaltFill[0];
+      ctx.fillRect(x + random() * w, y - 0.5 + (random() < 0.5 ? 0 : h - 1.5), 2 + random() * 3, 1.6);
     }
   };
   if (street.road === 'asphalt') {
@@ -374,55 +628,141 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
       });
     }
   }
-  // Zebra crossing: bars along the traffic, across the whole road.
+  // Zebra crossing: bars along the traffic, across the whole road, painted on the surface.
   ctx.fillStyle = 'rgba(0,0,0,0.12)';
   ctx.fillRect(CROSSWALK.left - 4, top + 14, CROSSWALK.right - CROSSWALK.left + 8, bottom - top - 22);
   const random2 = seeded(5);
   for (let y = top + 18; y < bottom - 20; y += 40) {
     const left = perspectiveX(CROSSWALK.left, top, y);
     const right = perspectiveX(CROSSWALK.right, top, y);
-    ctx.fillStyle = 'rgba(245,245,240,0.92)';
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(left, y + 22, right - left, 1.5);
+    ctx.fillStyle = 'rgba(246,246,240,0.92)';
     ctx.fillRect(left, y, right - left, 22);
-    for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = 'rgba(70,70,72,0.35)';
-      ctx.fillRect(left + random2() * (right - left), y + random2() * 22, 2.5, 1.5);
+    // Polished by tyres: the bar is greyer in the wheel paths.
+    [0.18, 0.5, 0.82].forEach((f) => {
+      ctx.fillStyle = 'rgba(60,60,64,0.13)';
+      ctx.fillRect(left + (right - left) * f - 9, y, 18, 22);
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(left, y, right - left, 1);
+    // Worn: ragged chips along the edges and specks across.
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = 'rgba(72,73,76,0.28)';
+      ctx.fillRect(left + random2() * (right - left), y + random2() * 22, 1.8, 1.2);
+    }
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = 'rgba(80,81,84,0.45)';
+      ctx.fillRect(left + random2() * (right - left), y + (random2() < 0.5 ? -0.3 : 20.8), 2 + random2() * 3, 1.4);
     }
   }
 }
 
+// A storm drain in the gutter: a cast iron frame with slotted bars over a deep black well.
 function paintDrain(ctx: Ctx, x: number, y: number): void {
-  ctx.fillStyle = '#2a2b2d';
-  roundRect(ctx, x, y, 70, 18, 3);
+  const w = 74;
+  const h = 15;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, x - 2, y - 1, w + 5, h + 4, 3);
   ctx.fill();
-  ctx.fillStyle = '#16171a';
-  for (let i = 0; i < 7; i++) ctx.fillRect(x + 6 + i * 9, y + 4, 4, 10);
-  ctx.fillStyle = 'rgba(255,255,255,0.15)';
-  ctx.fillRect(x, y, 70, 1.5);
+  ctx.fillStyle = vGradient(ctx, y, y + h, [
+    [0, '#5a5c5e'],
+    [1, '#2b2c2e'],
+  ]);
+  roundRect(ctx, x, y, w, h, 3);
+  ctx.fill();
+  ctx.fillStyle = '#050506';
+  roundRect(ctx, x + 3, y + 3, w - 6, h - 6, 2);
+  ctx.fill();
+  // The well's wall, lit at the back.
+  ctx.fillStyle = vGradient(ctx, y + 3, y + h - 3, [
+    [0, '#2f3033'],
+    [1, '#050506'],
+  ]);
+  ctx.fillRect(x + 3, y + 3, w - 6, 4);
+  for (let i = 0; i < 8; i++) {
+    const bx = x + 6 + i * 8.6;
+    ctx.fillStyle = hGradient(ctx, bx, bx + 4, [
+      [0, '#8a8c8f'],
+      [0.5, '#4a4c4f'],
+      [1, '#26272a'],
+    ]);
+    ctx.fillRect(bx, y + 2.5, 4.2, h - 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(bx, y + 2.5, 1.2, h - 5);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(x + 2, y, w - 4, 1.2);
 }
 
+// A cast iron manhole cover set in a frame: a lit rim, concentric ridges and a diamond tread.
 function paintManhole(ctx: Ctx, x: number, y: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ellipse(ctx, x, y + 2, 44, 17);
+  // The gap around the cover, then the frame ring with some thickness below it.
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ellipse(ctx, x + 3, y + 5, 46, 18);
   ctx.fill();
-  ctx.fillStyle = radial(ctx, x, y, 0, 44, [
-    [0, '#5c5a57'],
-    [1, '#3a3836'],
-  ], x - 10, y - 6);
-  ellipse(ctx, x, y, 42, 16);
+  ctx.fillStyle = '#1d1c1b';
+  ellipse(ctx, x, y + 2.5, 45, 17.5);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(20,20,20,0.6)';
+  ctx.fillStyle = radial(ctx, x, y, 0, 46, [
+    [0, '#6a6865'],
+    [0.85, '#4a4846'],
+    [1, '#2e2c2a'],
+  ], x - 14, y - 8);
+  ellipse(ctx, x, y, 44, 16.5);
+  ctx.fill();
+  // The cover itself, a little smaller, with a bright upper-left rim.
+  ctx.fillStyle = radial(ctx, x, y, 0, 40, [
+    [0, '#625f5c'],
+    [1, '#3e3c3a'],
+  ], x - 12, y - 5);
+  ellipse(ctx, x, y, 38, 14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
   ctx.lineWidth = 1.5;
-  [30, 18].forEach((r) => {
-    ellipse(ctx, x, y, r, r * 0.38);
+  ctx.beginPath();
+  ctx.ellipse(x, y, 38, 14, 0, Math.PI * 0.95, Math.PI * 1.55);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 38, 14, 0, Math.PI * 1.95, Math.PI * 0.5);
+  ctx.stroke();
+  // Raised concentric rings: dark groove with a lit edge.
+  [28, 17].forEach((r) => {
+    ctx.strokeStyle = 'rgba(15,15,15,0.6)';
+    ctx.lineWidth = 1.6;
+    ellipse(ctx, x, y, r, r * 0.37);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ellipse(ctx, x, y + 1.2, r, r * 0.37);
     ctx.stroke();
   });
-  for (let i = -3; i <= 3; i++) {
+  // Diamond tread between the rings.
+  ctx.save();
+  ellipse(ctx, x, y, 26, 9.6);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1.1;
+  for (let i = -8; i <= 8; i++) {
     ctx.beginPath();
-    ctx.moveTo(x + i * 8, y - 13);
-    ctx.lineTo(x + i * 8, y + 13);
+    ctx.moveTo(x + i * 7 - 10, y - 10);
+    ctx.lineTo(x + i * 7 + 10, y + 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + i * 7 + 10, y - 10);
+    ctx.lineTo(x + i * 7 - 10, y + 10);
     ctx.stroke();
   }
+  ctx.restore();
+  // The lifting slots.
+  ctx.fillStyle = '#121110';
+  [-1, 1].forEach((s) => {
+    roundRect(ctx, x + s * 9 - 4, y - 2, 8, 3.4, 1.5);
+    ctx.fill();
+  });
 }
+
 
 // --- Front wall ---------------------------------------------------------------------------
 
@@ -732,71 +1072,197 @@ function paintSign(ctx: Ctx): void {
 
 // --- Street furniture ----------------------------------------------------------------------
 
+// A vertical iron cylinder's shading, lit from the upper left: a bright streak left of center, a
+// dark core on the right and a faint bounce light at the edge.
+function iron(ctx: Ctx, x0: number, x1: number, base = 0x3d4a43): CanvasGradient {
+  return hGradient(ctx, x0, x1, [
+    [0, css(base, -0.62)],
+    [0.18, css(base, 0.05)],
+    [0.32, css(base, 0.5)],
+    [0.55, css(base, -0.05)],
+    [0.88, css(base, -0.55)],
+    [1, css(base, -0.3)],
+  ]);
+}
+
+// The lit top face of a cylinder as an ellipse.
+function capTop(ctx: Ctx, x: number, y: number, rx: number, ry: number, base: number): void {
+  ctx.fillStyle = radial(ctx, x, y, 0, rx, [
+    [0, css(base, 0.55)],
+    [1, css(base, 0.05)],
+  ], x - rx * 0.35, y - ry * 0.3);
+  ellipse(ctx, x, y, rx, ry);
+  ctx.fill();
+}
+
+// A cylindrical collar or ring: shaded side with a lit top face.
+function ring(ctx: Ctx, x: number, y: number, w: number, h: number, base: number): void {
+  ctx.fillStyle = iron(ctx, x - w / 2, x + w / 2, base);
+  ctx.fillRect(x - w / 2, y, w, h);
+  ctx.beginPath();
+  ctx.ellipse(x, y + h, w / 2, w * 0.17, 0, 0, Math.PI);
+  ctx.fill();
+  capTop(ctx, x, y, w / 2, w * 0.17, base);
+}
+
 // A cast iron street lamp. Texture origin: the foot of the post (60, 350).
 function paintLamp(ctx: Ctx): void {
   ctx.translate(60, 350);
-  floorShadow(ctx, 6, -2, 30, 8, 0.35);
-  const iron = (x0: number, x1: number) =>
-    hGradient(ctx, x0, x1, [
-      [0, '#1b2420'],
-      [0.4, '#4e5d56'],
-      [1, '#141a17'],
-    ]);
-  // Base, fluted post and collars.
-  ctx.fillStyle = iron(-16, 16);
+  const base = 0x44534b;
+  // Shadows: one soft contact pool and a long one thrown to the lower right, away from the light.
+  floorShadow(ctx, 6, -2, 30, 8, 0.4);
+  ctx.save();
+  ctx.translate(30, 4);
+  ctx.rotate(0.12);
+  floorShadow(ctx, 0, 0, 46, 5, 0.22);
+  ctx.restore();
+  // Plinth: a stepped cylindrical block, then the flared foot of the post.
+  ring(ctx, 0, -14, 38, 14, 0x3a463f);
+  ring(ctx, 0, -24, 30, 10, base);
+  // Flared foot: a bell from 28 wide at the bottom to the post's width, shaded as a cylinder.
+  ctx.fillStyle = iron(ctx, -14, 14, base);
   ctx.beginPath();
-  ctx.moveTo(-16, 0);
-  ctx.lineTo(16, 0);
-  ctx.lineTo(10, -40);
-  ctx.lineTo(-10, -40);
+  ctx.moveTo(-14, -24);
+  ctx.quadraticCurveTo(-8, -34, -6, -64);
+  ctx.lineTo(6, -64);
+  ctx.quadraticCurveTo(8, -34, 14, -24);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = iron(-6, 6);
-  ctx.fillRect(-5, -290, 10, 252);
-  [-40, -120, -288].forEach((y) => {
-    ctx.fillStyle = iron(-10, 10);
-    roundRect(ctx, -9, y - 6, 18, 8, 3);
-    ctx.fill();
+  // Decorative leaf mouldings on the foot.
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 1.4;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 3.5, -28);
+    ctx.quadraticCurveTo(i * 3.2, -44, i * 1.6, -58);
+    ctx.stroke();
+  }
+  // The post: a long fluted cylinder.
+  ctx.fillStyle = iron(ctx, -6.5, 6.5, base);
+  ctx.fillRect(-6, -262, 12, 202);
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  [-2.5, 0.8, 3.6].forEach((fx) => {
+    ctx.beginPath();
+    ctx.moveTo(fx, -258);
+    ctx.lineTo(fx, -66);
+    ctx.stroke();
   });
-  // Lantern: a cap, warm glass and a finial.
-  const top = -340;
-  ctx.fillStyle = radial(ctx, 0, top + 30, 0, 60, [
-    [0, 'rgba(255,226,150,0.45)'],
+  // Collars: a lower, a mid and a top ring, each with a lit upper face.
+  ring(ctx, 0, -70, 20, 9, base);
+  ring(ctx, 0, -126, 16, 8, base);
+  ring(ctx, 0, -266, 20, 9, base);
+  // A scroll bracket under the lantern.
+  ctx.strokeStyle = iron(ctx, -14, 14, base);
+  ctx.lineWidth = 3.2;
+  [-1, 1].forEach((s) => {
+    ctx.beginPath();
+    ctx.moveTo(s * 5, -252);
+    ctx.quadraticCurveTo(s * 20, -256, s * 17, -270);
+    ctx.stroke();
+  });
+
+  // Lantern.
+  const top = -322;
+  // The glow around the bulb.
+  ctx.fillStyle = radial(ctx, 0, top + 30, 0, 64, [
+    [0, 'rgba(255,226,150,0.5)'],
+    [0.5, 'rgba(255,226,150,0.16)'],
     [1, 'rgba(255,226,150,0)'],
   ]);
-  ctx.fillRect(-60, top - 30, 120, 120);
-  ctx.fillStyle = iron(-12, 12);
-  ctx.fillRect(-4, top + 44, 8, 10);
-  ctx.fillStyle = vGradient(ctx, top + 8, top + 46, [
-    [0, '#fff6d8'],
-    [1, '#f3c46a'],
+  ctx.fillRect(-64, top - 30, 128, 130);
+  // Cup under the glass: a tapered cylinder with a lit rim.
+  ctx.fillStyle = iron(ctx, -12, 12, base);
+  ctx.beginPath();
+  ctx.moveTo(-5, -262);
+  ctx.lineTo(5, -262);
+  ctx.lineTo(11, top + 50);
+  ctx.lineTo(-11, top + 50);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, top + 50, 13, 3.4, 0, 0, Math.PI);
+  ctx.fill();
+  // Glass: three facets of a hexagonal lantern (left, front and right), warm and lit from inside.
+  const facets: [number, number, string, string][] = [
+    [-16, -6, '#e9b85c', '#b7822c'],
+    [-6, 6, '#fff6d8', '#f6cf7a'],
+    [6, 16, '#f0c36a', '#c98f33'],
+  ];
+  facets.forEach(([x0, x1, c0, c1]) => {
+    ctx.fillStyle = vGradient(ctx, top + 12, top + 48, [
+      [0, c0],
+      [1, c1],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(x0 * 0.78 - 1, top + 12);
+    ctx.lineTo(x1 * 0.78 + 1, top + 12);
+    ctx.lineTo(x1 * 0.62 + 1, top + 48);
+    ctx.lineTo(x0 * 0.62 - 1, top + 48);
+    ctx.closePath();
+    ctx.fill();
+  });
+  // The bulb glowing in the middle, with a bright core.
+  ctx.fillStyle = radial(ctx, 0, top + 30, 0, 14, [
+    [0, '#ffffff'],
+    [0.4, '#fff3b8'],
+    [1, 'rgba(255,225,140,0)'],
+  ]);
+  ctx.fillRect(-16, top + 14, 32, 32);
+  // Frame bars between the facets, and the glass edges.
+  ctx.fillStyle = iron(ctx, -2, 2, base);
+  [-12.5, -4.7, 4.7, 12.5].forEach((fx, i) => {
+    ctx.beginPath();
+    ctx.moveTo(fx * 0.98 - 1.3, top + 11);
+    ctx.lineTo(fx * 0.98 + 1.3, top + 11);
+    ctx.lineTo(fx * 0.8 + 1.3, top + 49);
+    ctx.lineTo(fx * 0.8 - 1.3, top + 49);
+    ctx.closePath();
+    ctx.fill();
+    if (i === 3) return;
+  });
+  // Cap: a pyramid roof with two lit/shaded sides and an overhanging rim, a ball finial on top.
+  ctx.fillStyle = iron(ctx, -24, 24, base);
+  ctx.beginPath();
+  ctx.ellipse(0, top + 10, 24, 5.5, 0, 0, Math.PI);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, top - 14, top + 10, [
+    [0, css(base, 0.45)],
+    [1, css(base, -0.1)],
   ]);
   ctx.beginPath();
-  ctx.moveTo(-15, top + 8);
-  ctx.lineTo(15, top + 8);
-  ctx.lineTo(10, top + 46);
-  ctx.lineTo(-10, top + 46);
+  ctx.moveTo(-23, top + 10);
+  ctx.lineTo(-7, top - 12);
+  ctx.lineTo(0, top - 14);
+  ctx.lineTo(0, top + 14);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#1b2420';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
+  ctx.fillStyle = vGradient(ctx, top - 14, top + 10, [
+    [0, css(base, -0.15)],
+    [1, css(base, -0.55)],
+  ]);
   ctx.beginPath();
-  ctx.moveTo(0, top + 8);
-  ctx.lineTo(0, top + 46);
-  ctx.stroke();
-  ctx.fillStyle = iron(-22, 22);
+  ctx.moveTo(23, top + 10);
+  ctx.lineTo(7, top - 12);
+  ctx.lineTo(0, top - 14);
+  ctx.lineTo(0, top + 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(-22, top + 9);
-  ctx.lineTo(22, top + 9);
-  ctx.lineTo(8, top - 6);
-  ctx.lineTo(-8, top - 6);
-  ctx.closePath();
-  ctx.fill();
+  ctx.lineTo(-7, top - 12);
+  ctx.stroke();
+  ctx.fillStyle = radial(ctx, -1.5, top - 21, 0, 6, [
+    [0, '#9bb0a4'],
+    [1, '#18201c'],
+  ]);
   ctx.beginPath();
-  ctx.arc(0, top - 10, 4, 0, Math.PI * 2);
+  ctx.arc(0, top - 19, 5, 0, Math.PI * 2);
   ctx.fill();
 }
+
 
 // Texture origin: the foot of the trunk (150, 345).
 function paintTree(ctx: Ctx, street: StreetTheme): void {
@@ -950,87 +1416,257 @@ function shade2(color: number, amount: number): number {
   return (mix((color >> 16) & 255) << 16) | (mix((color >> 8) & 255) << 8) | mix(color & 255);
 }
 
-// A long planter of flowers by the wall. Texture origin: bottom middle (95, 100).
+// A leafy clump: dark underneath, lit on its upper left, with a few bright leaf dabs.
+function leafy(ctx: Ctx, x: number, y: number, rx: number, ry: number, color: number, random: () => number): void {
+  ctx.fillStyle = radial(
+    ctx,
+    x,
+    y,
+    1,
+    Math.max(rx, ry) * 1.1,
+    [
+      [0, css(color, 0.34)],
+      [0.5, css(color, 0)],
+      [1, css(color, -0.42)],
+    ],
+    x - rx * 0.35,
+    y - ry * 0.4,
+  );
+  ellipse(ctx, x, y, rx, ry);
+  ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = css(color, 0.4 + random() * 0.2, 0.8);
+    ellipse(ctx, x - rx * 0.5 + random() * rx * 0.6, y - ry * 0.6 + random() * ry * 0.5, 2.5 + random() * 2.5, 1.5 + random() * 1.5);
+    ctx.fill();
+  }
+}
+
+// A long planter of flowers by the wall: a stone trough with a rim you see the top of, soil and
+// a mound of foliage and flowers. Texture origin: bottom middle (95, 100).
 function paintPlanter(ctx: Ctx, street: StreetTheme): void {
   ctx.translate(95, 100);
   const random = seeded(41);
-  floorShadow(ctx, 4, -2, 92, 12, 0.35);
-  // Greenery and flowers spilling over the top.
+  floorShadow(ctx, 14, -2, 98, 10, 0.4);
+  ctx.save();
+  ctx.translate(40, 2);
+  floorShadow(ctx, 40, 0, 70, 6, 0.18);
+  ctx.restore();
+  // The trough's back wall and soil, seen from above over the front rim.
+  ctx.fillStyle = vGradient(ctx, -66, -54, [
+    [0, css(street.trim, -0.2)],
+    [1, css(street.trim, -0.45)],
+  ]);
+  roundRect(ctx, -86, -66, 172, 14, 4);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, -62, -50, [
+    [0, '#3c2c1e'],
+    [1, '#241911'],
+  ]);
+  roundRect(ctx, -82, -62, 164, 10, 3);
+  ctx.fill();
+  // Greenery mounded over the soil, back to front.
+  for (let i = 0; i < 20; i++) {
+    const x = -76 + random() * 152;
+    leafy(ctx, x, -66 - random() * 16, 13 + random() * 8, 9 + random() * 6, 0x3f7a30, random);
+  }
   for (let i = 0; i < 26; i++) {
     const x = -78 + random() * 156;
-    const y = -52 - random() * 26;
-    ctx.fillStyle = css(0x4f8a3c, (random() - 0.5) * 0.3);
-    ellipse(ctx, x, y, 12 + random() * 8, 9 + random() * 6);
-    ctx.fill();
+    leafy(ctx, x, -56 - random() * 14, 11 + random() * 7, 8 + random() * 5, 0x58953f, random);
   }
   const flowers = [0xe8475a, 0xf6c445, 0xf2f2ee, 0xd85aa0];
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 24; i++) {
     const x = -74 + random() * 148;
-    const y = -58 - random() * 26;
+    const y = -74 - random() * 20;
     const color = flowers[i % flowers.length];
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.arc(x + 1, y + 2.5, 5.5, 0, Math.PI * 2);
+    ctx.fill();
     for (let p = 0; p < 5; p++) {
       const a = (p / 5) * Math.PI * 2;
-      ctx.fillStyle = css(color, p === 0 ? 0.15 : 0);
+      ctx.fillStyle = radial(ctx, x + Math.cos(a) * 3.6, y + Math.sin(a) * 3.6, 0, 3.6, [
+        [0, css(color, 0.3)],
+        [1, css(color, -0.2)],
+      ]);
       ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * 3.5, y + Math.sin(a) * 3.5, 3.2, 0, Math.PI * 2);
+      ctx.arc(x + Math.cos(a) * 3.6, y + Math.sin(a) * 3.6, 3.3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = '#ffd34d';
     ctx.beginPath();
-    ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+    ctx.arc(x, y, 1.9, 0, Math.PI * 2);
     ctx.fill();
   }
-  // The trough.
-  ctx.fillStyle = vGradient(ctx, -54, 0, [
-    [0, css(street.trim, -0.05)],
-    [1, css(street.trim, -0.4)],
+  // The trough's front face: stone panels, lit on the left and shaded to the right and bottom.
+  const front = () => roundRect(ctx, -86, -50, 172, 50, [3, 3, 6, 6]);
+  ctx.fillStyle = vGradient(ctx, -50, 0, [
+    [0, css(street.trim, 0.04)],
+    [0.15, css(street.trim, -0.06)],
+    [1, css(street.trim, -0.44)],
   ]);
-  roundRect(ctx, -86, -54, 172, 54, [3, 3, 6, 6]);
+  front();
   ctx.fill();
-  ctx.fillStyle = vGradient(ctx, -60, -50, [
-    [0, css(street.trim, 0.2)],
-    [1, css(street.trim, -0.15)],
+  ctx.save();
+  front();
+  ctx.clip();
+  ctx.fillStyle = hGradient(ctx, -86, 86, [
+    [0, 'rgba(255,255,255,0.2)'],
+    [0.5, 'rgba(255,255,255,0)'],
+    [1, 'rgba(0,0,0,0.3)'],
   ]);
-  roundRect(ctx, -90, -60, 180, 11, 3);
+  ctx.fillRect(-86, -50, 172, 50);
+  // Sunk panels: dark top and left edges, lit bottom and right edges.
+  [-62, 0, 62].forEach((cx) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    roundRect(ctx, cx - 26, -42, 52, 34, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(cx - 26, -42, 52, 1.5);
+    ctx.fillRect(cx - 26, -42, 1.5, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(cx - 26, -9.5, 52, 1.5);
+    ctx.fillRect(cx + 24.5, -42, 1.5, 34);
+  });
+  ctx.restore();
+  // The rim: a lit top surface running along the front, with a rounded front edge.
+  ctx.fillStyle = vGradient(ctx, -60, -48, [
+    [0, css(street.trim, 0.32)],
+    [0.55, css(street.trim, 0.2)],
+    [1, css(street.trim, -0.18)],
+  ]);
+  roundRect(ctx, -90, -58, 180, 12, 3);
   ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ctx.fillRect(-60, -46, 2, 44);
-  ctx.fillRect(58, -46, 2, 44);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(-86, -57.5, 172, 1.4);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(-88, -47, 176, 1.6);
 }
 
-// Texture origin: bottom middle (30, 84).
+// A round street bin: a ribbed iron cylinder with an open rim seen from above. Texture origin:
+// bottom middle (30, 84).
 function paintBin(ctx: Ctx): void {
   ctx.translate(30, 84);
-  floorShadow(ctx, 3, -2, 24, 6, 0.35);
-  ctx.fillStyle = hGradient(ctx, -20, 20, [
-    [0, '#1f2a24'],
-    [0.4, '#4a5d52'],
-    [1, '#18201b'],
-  ]);
-  roundRect(ctx, -19, -66, 38, 64, [3, 3, 6, 6]);
+  const base = 0x4d6055;
+  floorShadow(ctx, 3, -2, 24, 6, 0.4);
+  ctx.save();
+  ctx.translate(18, 2);
+  floorShadow(ctx, 0, 0, 22, 4, 0.2);
+  ctx.restore();
+  // Body: a cylinder with the bottom curving round at the foot.
+  ctx.fillStyle = iron(ctx, -20, 20, base);
+  ctx.beginPath();
+  ctx.moveTo(-18.5, -60);
+  ctx.lineTo(-16.5, -5);
+  ctx.ellipse(0, -5, 16.5, 5.2, 0, Math.PI, 0, true);
+  ctx.lineTo(18.5, -60);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  for (let x = -14; x < 16; x += 7) ctx.fillRect(x, -60, 3, 52);
-  ctx.fillStyle = hGradient(ctx, -23, 23, [
-    [0, '#26302a'],
-    [0.4, '#5d7064'],
-    [1, '#1c241f'],
-  ]);
-  roundRect(ctx, -23, -76, 46, 12, 5);
+  // Ribs: vertical grooves with a lit side.
+  for (let x = -14; x <= 14; x += 5.6) {
+    const k = Math.abs(x) / 18.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x, -56, 1.5, 49);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(x - 1.1, -56, 1.1, 49 * (1 - k * 0.2));
+  }
+  // Two horizontal bands curving with the cylinder.
+  [-45, -14].forEach((y) => {
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, y, 18.5, 5.4, 0, 0, Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, y - 1.6, 18.5, 5.4, 0, 0.1, Math.PI - 0.1);
+    ctx.stroke();
+  });
+  // Rim: a thick lip with the dark opening and the inner wall seen above it.
+  ctx.fillStyle = iron(ctx, -23, 23, 0x667a6e);
+  ctx.beginPath();
+  ctx.ellipse(0, -62, 23, 7.4, 0, 0, Math.PI);
+  ctx.lineTo(-23, -62);
+  ctx.lineTo(-23, -68);
+  ctx.lineTo(23, -68);
+  ctx.lineTo(23, -62);
+  ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = radial(ctx, 0, -68, 0, 23, [
+    [0, css(0x8ea295, 0.12)],
+    [1, css(0x5d6e63, -0.1)],
+  ], -7, -70);
+  ellipse(ctx, 0, -68, 23, 7.4);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, -74, -62, [
+    [0, '#1b221e'],
+    [1, '#050706'],
+  ]);
+  ellipse(ctx, 0, -68, 18.5, 5.4);
+  ctx.fill();
+  // The inner wall, lit on the far side.
+  ctx.strokeStyle = 'rgba(180,200,185,0.3)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(0, -68, 18.5, 5.4, 0, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(0, -68, 22.5, 7, 0, Math.PI * 0.95, Math.PI * 1.5);
+  ctx.stroke();
 }
 
-// A short iron bollard at the far curb. Texture origin: bottom middle (20, 64).
+// A short iron bollard at the far curb: a cylinder with a domed top and a reflective band.
+// Texture origin: bottom middle (20, 64).
 function paintBollard(ctx: Ctx): void {
   ctx.translate(20, 64);
-  floorShadow(ctx, 3, -2, 15, 5, 0.35);
-  ctx.fillStyle = hGradient(ctx, -9, 9, [
-    [0, '#1b1f22'],
-    [0.4, '#535a60'],
-    [1, '#15181a'],
-  ]);
-  roundRect(ctx, -8, -52, 16, 52, [8, 8, 2, 2]);
+  const base = 0x4f565c;
+  floorShadow(ctx, 3, -2, 15, 5, 0.4);
+  ctx.save();
+  ctx.translate(14, 2);
+  floorShadow(ctx, 0, 0, 14, 3.2, 0.2);
+  ctx.restore();
+  // Foot ring.
+  ring(ctx, 0, -8, 24, 8, 0x353b40);
+  // Shaft.
+  ctx.fillStyle = iron(ctx, -9, 9, base);
+  ctx.beginPath();
+  ctx.moveTo(-8, -8);
+  ctx.lineTo(-8, -48);
+  ctx.ellipse(0, -48, 8, 3.2, 0, Math.PI, 0);
+  ctx.lineTo(8, -8);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#c9a54a';
-  ctx.fillRect(-8, -40, 16, 4);
+  // Dome: a lit cap at the top.
+  ctx.fillStyle = radial(ctx, -2, -52, 0, 9, [
+    [0, '#c3ccd2'],
+    [0.5, css(base, 0.1)],
+    [1, css(base, -0.45)],
+  ], -3, -54);
+  ctx.beginPath();
+  ctx.ellipse(0, -50, 8, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Reflective band curving round the shaft.
+  const band = (y: number, h: number) => {
+    ctx.fillStyle = hGradient(ctx, -8, 8, [
+      [0, '#8a6a1c'],
+      [0.3, '#f4d36b'],
+      [0.55, '#caa23a'],
+      [1, '#6a4f12'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-8, y);
+    ctx.ellipse(0, y, 8, 3, 0, Math.PI, 0, true);
+    ctx.lineTo(8, y + h);
+    ctx.ellipse(0, y + h, 8, 3, 0, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  };
+  band(-37, 5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, -48, 8, 3.2, 0, Math.PI * 1.05, Math.PI * 1.6);
+  ctx.stroke();
 }

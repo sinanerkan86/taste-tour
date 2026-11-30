@@ -31,6 +31,11 @@ import {
   seatingSplit,
   valetCost,
   incomeBreakdown,
+  PANTRY,
+  pantryCapacity,
+  pantryUnlocked,
+  supplierOf,
+  supplierUpgradeCost,
   earn,
   activeIncomePerSecond,
   dayAverageBonusPerSecond,
@@ -147,6 +152,11 @@ export interface CycleResult {
   finalBusLevel: number;
   busShare: number;
   busSeatSeconds: number;
+  // Supplier tier at the end of the cycle and the time its first upgrade was bought.
+  finalSupplier: number;
+  supplierBought: number | null;
+  // Seconds into the cycle at which each supplier tier was bought (tier 1 first).
+  supplierTimes: number[];
   // Perk picked at the end of the cycle, and research levels at its end.
   perk: PerkId | null;
   labLevels: Record<ResearchId, number>;
@@ -192,6 +202,10 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
 
   options.push({ label: 'delivery', targets: ['delivery'], cost: deliveryCost(state), apply: (s) => s.deliveryLevel++ });
   for (const id of SAVINGS_IDS) options.push({ label: `savings ${id}`, targets: [`savings ${id}`], cost: savingsCost(state, id), apply: (s) => s.savings[id]++ });
+  // The pantry's suppliers (bought by payback like everything else, see pantrySimMultiplier).
+  if (pantryUnlocked(state)) {
+    options.push({ label: 'supplier', targets: ['supplier'], cost: supplierUpgradeCost(state), apply: (s) => s.pantry.supplier++ });
+  }
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
   options.push({ label: 'terrace', targets: ['terrace'], cost: terraceCost(state), apply: (s) => s.terraceLevel++ });
@@ -244,7 +258,19 @@ function clone(state: EconomyState): EconomyState {
     savings: { ...state.savings },
     chefs: structuredClone(state.chefs),
     purchases: { ...state.purchases },
+    pantry: { ...state.pantry },
   };
+}
+
+// The pantry as an active player lives it: the bot restocks at every session, so the pantry is stocked
+// min(1, capacity / PANTRY.simAwaySeconds) of the real time (the bigger the pantry, the longer the
+// breaks it covers), and every stocked second was paid for. The auto-order tier is stocked all the time.
+// Offline income is not simulated, which is why only this share counts.
+export function pantrySimMultiplier(state: EconomyState): number {
+  if (!pantryUnlocked(state)) return 1;
+  const share = state.pantry.supplier >= PANTRY.autoOrderTier ? 1 : Math.min(1, pantryCapacity(state) / PANTRY.simAwaySeconds);
+  const net = PANTRY.freshBonus * (1 - PANTRY.restockCostFraction * (1 - supplierOf(state).discount));
+  return 1 + share * net;
 }
 
 function bonusesOf(state: EconomyState): Record<SectionId, number> {
@@ -304,13 +330,16 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       finalBusLevel: 0,
       busShare: 0,
       busSeatSeconds: 0,
+      finalSupplier: 0,
+      supplierBought: null,
+      supplierTimes: [],
       perk: null,
       labLevels: { ...state.lab.levels },
     };
   }
 
   // The bot plays actively, so the buses and the day's rushes and nights count on average.
-  const income = (s: EconomyState) => (activeIncomePerSecond(s) + dayAverageBonusPerSecond(s)) * options.incomeBoost;
+  const income = (s: EconomyState) => (activeIncomePerSecond(s) + dayAverageBonusPerSecond(s)) * options.incomeBoost * pantrySimMultiplier(s);
 
   // Collects finished research and keeps every lab slot busy.
   function tendLab(): void {
@@ -360,6 +389,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.busShare = busIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     const split = incomeBreakdown(state);
     cycle.deliveryShare = split.delivery / Math.max(split.dineIn + split.delivery, 1e-300);
+    cycle.finalSupplier = state.pantry.supplier;
     cycle.labLevels = { ...state.lab.levels };
     cycles.push(cycle);
   }
@@ -435,6 +465,8 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (best.label === 'valet') cycle.valetBought = time - cycle.startTime;
     if (best.label === 'terrace' && state.terraceLevel === 0) cycle.terraceOpened = time - cycle.startTime;
     if (best.label === 'roofBar') cycle.roofBarBought = time - cycle.startTime;
+    if (best.label === 'supplier' && cycle.supplierBought === null) cycle.supplierBought = time - cycle.startTime;
+    if (best.label === 'supplier') cycle.supplierTimes.push(time - cycle.startTime);
     if (best.label === 'bus' && state.busStopLevel === 0) cycle.busOpened = time - cycle.startTime;
     best.apply(state);
     if (lockedBefore >= 0 && state.dishLevels[lockedBefore] > 0) {

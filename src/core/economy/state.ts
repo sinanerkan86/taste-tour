@@ -5,6 +5,7 @@ import { newChefs, type ChefState } from './chefs';
 import { newPurchases, type Purchases } from './shop';
 import { newDaily, type DailyState } from './daily';
 import { newSavings, type SavingsLevels } from './expenses';
+import { drainPantry, freshCoverage, freshMultiplier, newPantry, type PantryState } from './pantry';
 
 export interface EconomyState {
   money: number;
@@ -44,6 +45,8 @@ export interface EconomyState {
   deliveryLevel: number;
   // Savings tiers on running costs (see expenses.ts); they start over with a franchise.
   savings: SavingsLevels;
+  // Fresh-ingredient stock, supplier tier and auto-order (see pantry.ts); stock and tier start over with a franchise.
+  pantry: PantryState;
   // Parking lot level (0 = no lot yet) and whether it has valet service. Both start over with a franchise.
   parkingLevel: number;
   valet: boolean;
@@ -86,6 +89,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     safeLevel: 0,
     deliveryLevel: 0,
     savings: newSavings(),
+    pantry: newPantry(),
     parkingLevel: 0,
     valet: false,
     terraceLevel: 0,
@@ -290,9 +294,9 @@ export function baseIncomePerSecond(state: EconomyState): number {
   return dineIn + delivery;
 }
 
-// The timed boosts on income right now (Rush and a good review multiply).
+// The timed boosts on income right now (Rush, a good review and a stocked pantry multiply).
 export function boostMultiplier(state: EconomyState): number {
-  return (state.rushSeconds > 0 ? ADS.rushMultiplier : 1) * (state.reviewSeconds > 0 ? EVENTS.critic.reviewMultiplier : 1);
+  return (state.rushSeconds > 0 ? ADS.rushMultiplier : 1) * (state.reviewSeconds > 0 ? EVENTS.critic.reviewMultiplier : 1) * freshMultiplier(state);
 }
 
 export function incomePerSecond(state: EconomyState): number {
@@ -300,19 +304,34 @@ export function incomePerSecond(state: EconomyState): number {
 }
 
 // Income over the next `seconds`, counting each boost only for the part of it that the boost
-// still covers: the integral of (1 + rush bonus while Rush lasts) * (1 + review bonus while it lasts).
+// still covers: the integral of (1 + rush bonus while Rush lasts) * (1 + review bonus while it lasts)
+// * (1 + fresh bonus while the pantry has stock).
 export function earningsOver(state: EconomyState, seconds: number): number {
   const s = Math.max(seconds, 0);
-  const rush = Math.min(s, state.rushSeconds);
-  const review = Math.min(s, state.reviewSeconds);
-  const both = Math.min(rush, review);
-  const r = ADS.rushMultiplier - 1;
-  const v = EVENTS.critic.reviewMultiplier - 1;
-  return baseIncomePerSecond(state) * (s + rush * r + review * v + both * r * v);
+  const fresh = freshCoverage(state, s);
+  const boosts = [
+    { seconds: Math.min(s, state.rushSeconds), bonus: ADS.rushMultiplier - 1 },
+    { seconds: Math.min(s, state.reviewSeconds), bonus: EVENTS.critic.reviewMultiplier - 1 },
+    { seconds: fresh.seconds, bonus: fresh.bonus },
+  ];
+  return baseIncomePerSecond(state) * boostedSeconds(s, boosts);
 }
 
-// Runs down timed effects (Rush, review, ad cooldowns, lab research).
+// The integral over [0, s] of the product of (1 + bonus while t < seconds) for every boost.
+function boostedSeconds(s: number, boosts: { seconds: number; bonus: number }[]): number {
+  const edges = [0, ...boosts.map((x) => x.seconds).filter((x) => x > 0 && x < s), s].sort((x, y) => x - y);
+  let total = 0;
+  for (let i = 1; i < edges.length; i++) {
+    let factor = 1;
+    for (const x of boosts) if (x.seconds >= edges[i]) factor *= 1 + x.bonus;
+    total += (edges[i] - edges[i - 1]) * factor;
+  }
+  return total;
+}
+
+// Runs down timed effects (Rush, review, pantry stock, ad cooldowns, lab research).
 export function passTime(state: EconomyState, seconds: number): void {
+  drainPantry(state, seconds);
   state.rushSeconds = Math.max(0, state.rushSeconds - seconds);
   state.reviewSeconds = Math.max(0, state.reviewSeconds - seconds);
   state.timeSkipCooldown = Math.max(0, state.timeSkipCooldown - seconds);

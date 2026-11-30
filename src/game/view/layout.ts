@@ -91,6 +91,12 @@ export function depthScale(y: number): number {
   return Math.min(1.12, Math.max(0.72, 0.72 + t * 0.4));
 }
 
+// The pantry shelf against the back wall between the stairs door and the kitchen (its foot), and the
+// spot in front of it where the delivery worker puts the crate down. The van stops at the curb.
+export const PANTRY_SHELF: Point = { x: 514, y: ROOM.wallBottom + 6 };
+export const PANTRY_DROP: Point = { x: 514, y: ROOM.wallBottom + 56 };
+export const PANTRY_VAN_X = 470;
+
 export const KITCHEN = { left: 560, right: 1060, counterY: 470 } as const;
 export const DISHPIT = { left: 20, right: 250, counterY: 470 } as const;
 export const DISHWASHER: Point = { x: 130, y: 430 };

@@ -21,6 +21,9 @@ import {
   offlineCapSeconds,
   newEconomy,
   perkMaxLevel,
+  maxSupplierTier,
+  newPantry,
+  pantryCapacity,
   researchMaxLevel,
   type DailyTask,
   type EconomyState,
@@ -92,6 +95,7 @@ export function parseSave(json: string): SaveData | null {
     purchases: fresh.purchases,
     safeLevel: 0,
     savings: fresh.savings,
+    pantry: newPantry(),
     deliveryLevel: Math.max(0, Math.floor(finiteOr(saved.deliveryLevel, 0))),
     parkingLevel: Math.max(0, Math.floor(finiteOr(saved.parkingLevel, 0))),
     // Valet service needs a lot.
@@ -116,6 +120,11 @@ export function parseSave(json: string): SaveData | null {
   if (typeof perChef === 'object' && perChef !== null) {
     for (const value of Object.values(perChef)) economy.chefs.pool += Math.max(0, Math.floor(finiteOr(value, 0)));
   }
+  // Pantry (saves from before it start empty with the street market): a known tier, a stock within its capacity.
+  economy.pantry.supplier = Math.min(maxSupplierTier(), Math.max(0, Math.floor(finiteOr(saved.pantry?.supplier, 0))));
+  economy.pantry.stockSeconds = Math.min(pantryCapacity(economy), Math.max(0, finiteOr(saved.pantry?.stockSeconds, 0)));
+  economy.pantry.autoOrder = saved.pantry?.autoOrder === true;
+  economy.pantry.starterUsed = saved.pantry?.starterUsed === true;
   for (const id of SAVINGS_IDS) economy.savings[id] = Math.min(savingsMaxTier(id), Math.max(0, Math.floor(finiteOr(saved.savings?.[id], 0))));
   for (const id of PRODUCT_IDS) economy.purchases[id] = saved.purchases?.[id] === true;
   economy.safeLevel = Math.min(SAFE.costs.length, Math.max(0, Math.floor(finiteOr(saved.safeLevel, 0))));

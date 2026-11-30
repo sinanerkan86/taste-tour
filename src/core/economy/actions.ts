@@ -12,6 +12,7 @@ import {
   vipGapMultiplier,
   vipTipMultiplier,
 } from './bonuses';
+import { franchisePantry } from './pantry';
 import { baseIncomePerSecond, earn, earningsOver, buzzGapFactor, newEconomy, throughput, type EconomyState } from './state';
 
 // What every upgrade and unlock in this restaurant is multiplied by: the city's scale, minus the
@@ -278,6 +279,8 @@ export function prestige(state: EconomyState, perk: PerkId | null = null): Econo
   next.daily = structuredClone(state.daily);
   next.chefs = chefs;
   next.purchases = { ...state.purchases };
+  // The pantry starts over (stock, supplier); the starter crate stays used and the auto-order choice stays.
+  next.pantry = franchisePantry(state.pantry);
   if (perk && next.perks[perk] < perkMaxLevel(perk)) next.perks[perk]++;
   const level = startingSectionLevel(next);
   for (const id of SECTION_IDS) next.sectionLevels[id] = level;

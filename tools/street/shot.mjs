@@ -13,7 +13,7 @@ const edge = await launchEdge();
 await edge.send('Emulation.setDeviceMetricsOverride', { width: 540, height: 1170, deviceScaleFactor: 2, mobile: true });
 try {
   await edge.navigate(`http://localhost:5173/sim.html`);
-  await edge.run(`localStorage.clear(); localStorage.setItem('taste-tour.settings', JSON.stringify({ buyAmount: 1, sound: false, music: false, language: 'en' }))`);
+  await edge.run(`localStorage.clear(); localStorage.setItem('taste-tour.settings', JSON.stringify({ buyAmount: 1, sound: false, music: false, language: '${process.env.SHOT_LANG || 'en'}' }))`);
   await edge.navigate(`http://localhost:5173/?${query}`);
   await edge.waitFor('window.game && window.game.scene.isActive("Restaurant")');
   await edge.run(`window.scene = window.game.scene.getScene('Restaurant')`);

@@ -142,6 +142,18 @@ console.table(
   })),
 );
 
+console.log('Pantry (stocked share of the real time is modelled, see PANTRY.simAwaySeconds)');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    'tier 1': c.supplierTimes[0] === undefined ? '-' : formatDuration(c.supplierTimes[0]),
+    'tier 2': c.supplierTimes[1] === undefined ? '-' : formatDuration(c.supplierTimes[1]),
+    'tier 3': c.supplierTimes[2] === undefined ? '-' : formatDuration(c.supplierTimes[2]),
+    'tier 4': c.supplierTimes[3] === undefined ? '-' : formatDuration(c.supplierTimes[3]),
+    'city time': formatDuration(c.duration),
+  })),
+);
+
 console.log('Bus stop');
 console.table(
   result.cycles.map((c) => ({

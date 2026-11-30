@@ -1726,3 +1726,64 @@ export function staffPlanIcon(scene: Phaser.Scene): string {
     }),
   );
 }
+
+// --- Pantry --------------------------------------------------------------------------------
+
+export const PANTRY_COLOR = 0x6aa84f;
+
+// A wooden crate of vegetables: a carrot, a tomato and leaves, with the front slats in front.
+export function pantryIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-pantry', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, PANTRY_COLOR, (c) => {
+      // Leaves and a carrot sticking out of the crate.
+      c.fillStyle = vGradient(c, -24, -4, [
+        [0, '#7fd05a'],
+        [1, '#3f8f2e'],
+      ]);
+      for (const [x, tilt] of [[-12, -0.5], [-6, -0.15], [0, 0.2]] as const) {
+        c.save();
+        c.translate(x, -4);
+        c.rotate(tilt);
+        ellipse(c, 0, -10, 4.5, 11);
+        c.fill();
+        outline(c, 1.5);
+        c.restore();
+      }
+      c.fillStyle = vGradient(c, -16, 4, [
+        [0, '#ffa64d'],
+        [1, '#e0701a'],
+      ]);
+      c.beginPath();
+      c.moveTo(8, -2);
+      c.lineTo(20, -2);
+      c.lineTo(14, -22);
+      c.closePath();
+      c.fill();
+      outline(c, 1.5);
+      // The tomato.
+      c.fillStyle = radial(c, 0, 0, 0, 10, [
+        [0, '#ff7a6b'],
+        [1, '#c8302a'],
+      ], -3, -3);
+      ellipse(c, -2, -3, 9, 8.5);
+      c.fill();
+      outline(c, 1.5);
+      c.fillStyle = '#3f8f2e';
+      ellipse(c, -2, -10, 4, 2);
+      c.fill();
+      // The crate: a box with two slats.
+      c.fillStyle = vGradient(c, -2, 24, [
+        [0, '#d9a066'],
+        [1, '#a8723a'],
+      ]);
+      roundRect(c, -24, -2, 48, 26, 4);
+      c.fill();
+      outline(c);
+      c.fillStyle = 'rgba(70,40,15,0.45)';
+      c.fillRect(-24, 6, 48, 2.5);
+      c.fillRect(-24, 15, 48, 2.5);
+      c.fillStyle = 'rgba(255,235,200,0.5)';
+      c.fillRect(-22, 0, 44, 2);
+    }),
+  );
+}

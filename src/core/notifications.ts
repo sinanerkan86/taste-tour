@@ -1,4 +1,5 @@
 import {
+  autoOrderActive,
   baseIncomePerSecond,
   chefOfCity,
   type ChefId,
@@ -13,7 +14,7 @@ import {
 // comes back). This module only decides what to send and when; src/game/notifications.ts talks
 // to the system. Few and useful on purpose: a game that nags gets its notifications turned off.
 
-export type NotificationKind = 'lab' | 'offlineFull' | 'rushOver' | 'daily' | 'missYou';
+export type NotificationKind = 'lab' | 'offlineFull' | 'rushOver' | 'daily' | 'missYou' | 'pantryEmpty';
 
 export interface PlannedNotification {
   kind: NotificationKind;
@@ -89,6 +90,11 @@ export function planNotifications(state: EconomyState, now: number): PlannedNoti
   // Offline earnings stop growing once the cap is reached.
   if (baseIncomePerSecond(state) > 0) {
     candidates.push({ kind: 'offlineFull', at: now + offlineCapSeconds(state) * SECOND });
+  }
+
+  // The pantry runs dry while the player is away (not with auto-order, which refills it).
+  if (state.pantry.stockSeconds > 0 && !autoOrderActive(state)) {
+    candidates.push({ kind: 'pantryEmpty', at: now + state.pantry.stockSeconds * SECOND });
   }
 
   if (state.rushSeconds > 0) {

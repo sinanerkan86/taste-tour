@@ -25,6 +25,13 @@ import {
   setDayLength,
   setDayPhase,
   boostMultiplier,
+  PANTRY,
+  autoOrderActive,
+  buySupplier,
+  pantryShare,
+  pantryUnlocked,
+  restock,
+  setAutoOrder,
   busCombo,
   buyDishLevels,
   buySectionLevels,
@@ -120,6 +127,7 @@ import { t, tDuration, tDurationShort, type TranslationKey } from '../../i18n';
 import { adPolicy, adText, showRewardedAd, type AdPlacement } from '../ads/AdService';
 import { store } from '../store/StoreService';
 import { ChefsModal } from '../ui/ChefsModal';
+import { PantryModal } from '../ui/PantryModal';
 import { ShopModal } from '../ui/ShopModal';
 import { FONT, GAME_WIDTH, PALETTE, toCss } from '../config';
 import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, confetti, fireworksShow, floatingText, sparkle } from '../fx';
@@ -154,6 +162,8 @@ import { cityTheme } from '../view/themes';
 
 const PANEL_REFRESH_MS = 100;
 // The first bus after the game opens or the stop is bought, and how many riders step off at most.
+// With auto-order on, a supplier's van shows up this often while the game is open.
+const AUTO_VAN_SECONDS = 240;
 const FIRST_BUS_SECONDS = 20;
 const MAX_BUS_RIDERS_SHOWN = 5;
 // HUD and panel draw above everything in the restaurant scene.
@@ -259,6 +269,9 @@ export class RestaurantScene extends Phaser.Scene {
   private chefsCaption!: Phaser.GameObjects.Text;
   private chefsAttention: boolean | null = null;
   private chefsModal: ChefsModal | null = null;
+  private pantryModal: PantryModal | null = null;
+  // Seconds until the next auto-order van (only while the game is open and auto-order is on).
+  private autoVanCountdown = AUTO_VAN_SECONDS;
   private shopButton!: Phaser.GameObjects.Container;
   private shopCaption!: Phaser.GameObjects.Text;
   private shopModal: ShopModal | null = null;
@@ -287,6 +300,8 @@ export class RestaurantScene extends Phaser.Scene {
     adPolicy.removed = adsRemoved(this.economy);
     this.chefsAttention = null;
     this.chefsModal = null;
+    this.pantryModal = null;
+    this.autoVanCountdown = AUTO_VAN_SECONDS;
     this.shopModal = null;
     refreshDaily(this.economy, dayNumber(Date.now()));
     this.dailyModal = null;
@@ -304,7 +319,8 @@ export class RestaurantScene extends Phaser.Scene {
     // Dev-only shortcuts for testing: /?money=1e6, /?city=2 (look and prices of another city), /?vip=1 (VIP right away),
     // /?event=critic|tourBus|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
     // /?bus=20 (a bus stop of that level, the first bus in a few seconds), /?terrace=30&bar=1 (a roof terrace of that level),
-    // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds)
+    // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
+    // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier)
     if (import.meta.env.DEV) {
       const params = new URLSearchParams(location.search);
       const money = Number(params.get('money'));
@@ -322,6 +338,13 @@ export class RestaurantScene extends Phaser.Scene {
       if (Number.isInteger(bus) && bus > 0) {
         this.economy.busStopLevel = bus;
         this.busCountdown = 3;
+      }
+      const supplier = Number(params.get('supplier'));
+      if (Number.isInteger(supplier) && supplier >= 0) this.economy.pantry.supplier = Math.min(supplier, PANTRY.suppliers.length - 1);
+      if (params.has('pantry')) {
+        this.economy.dishLevels[PANTRY.unlockDish] = Math.max(1, this.economy.dishLevels[PANTRY.unlockDish]);
+        this.economy.pantry.starterUsed = true;
+        this.economy.pantry.stockSeconds = Math.min(Math.max(0, Number(params.get('pantry')) || 0), PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds);
       }
       const daylen = Number(params.get('daylen'));
       if (daylen > 0) setDayLength(daylen);
@@ -361,6 +384,8 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.buyRoofBar(),
       (id) => this.buySavings(id),
       (id) => this.offerStaffHelp(id),
+      () => this.restockPantry(),
+      () => this.openPantry(),
     );
     this.panel.onTabChange = (tab) => {
       if (tab === 'lab' && this.hint && this.hintId === LAB_HINT) this.hint.close();
@@ -795,6 +820,55 @@ export class RestaurantScene extends Phaser.Scene {
     }
     this.chefsAttention = attention;
     this.chefsModal?.render();
+    this.pantryModal?.render();
+  }
+
+  // --- Pantry (GDD 6j) -----------------------------------------------------------------------
+
+  private openPantry(): void {
+    if (this.pantryModal?.active) return;
+    this.pantryModal = new PantryModal(
+      this,
+      () => this.economy,
+      { restock: () => this.restockPantry(), upgrade: () => this.upgradeSupplier(), toggleAuto: () => this.toggleAutoOrder() },
+      UI_DEPTH + 100,
+    );
+  }
+
+  // Fills the pantry: a supplier's van brings the crate. The first one is free (the starter crate).
+  private restockPantry(): void {
+    const starter = !this.economy.pantry.starterUsed;
+    if (!restock(this.economy)) return;
+    void this.saveGame();
+    this.panel.pulsePantry();
+    audio.play('buy', 0.8);
+    this.note(starter ? t('pantry.starter') : t('pantry.restocked', { time: tDurationShort(PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds) }));
+    this.view.deliverPantry();
+    this.refreshUi();
+  }
+
+  private upgradeSupplier(): void {
+    if (!buySupplier(this.economy)) return;
+    void this.saveGame();
+    this.panel.pulsePantry();
+    this.celebratePurchase();
+    this.note(t('pantry.upgraded', { name: t(`supplier.${this.economy.pantry.supplier}` as TranslationKey) }));
+    this.refreshUi();
+  }
+
+  private toggleAutoOrder(): void {
+    if (!setAutoOrder(this.economy, !this.economy.pantry.autoOrder)) return;
+    void this.saveGame();
+    this.refreshUi();
+  }
+
+  // With auto-order the pantry never runs dry; a van now and then shows the supplier at work.
+  private updateAutoVan(seconds: number): void {
+    if (!pantryUnlocked(this.economy) || !autoOrderActive(this.economy) || !this.open) return;
+    this.autoVanCountdown -= seconds;
+    if (this.autoVanCountdown > 0) return;
+    this.autoVanCountdown = AUTO_VAN_SECONDS;
+    this.view.deliverPantry();
   }
 
   // Tells the player about new chef cards.
@@ -1341,6 +1415,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.updateVip(delta / 1000);
     this.updateEvent(delta / 1000);
     this.updateBus(delta / 1000);
+    this.updateAutoVan(delta / 1000);
     const flow = throughput(this.economy, viewFactor);
     // Couriers get the whole kitchen while the dining room is closed.
     const delivery = deliveryFlow(this.economy, dayFactor);
@@ -1364,6 +1439,7 @@ export class RestaurantScene extends Phaser.Scene {
         },
         parking: { level: this.economy.parkingLevel, valet: this.economy.valet, carShare: arrivals(this.economy).carShare },
         busStopLevel: this.economy.busStopLevel,
+        pantry: { open: pantryUnlocked(this.economy), share: autoOrderActive(this.economy) ? 1 : pantryShare(this.economy) },
         terrace: { level: this.economy.terraceLevel, rate: terraceRate(this.economy), roofBar: this.economy.roofBar },
       },
       time,

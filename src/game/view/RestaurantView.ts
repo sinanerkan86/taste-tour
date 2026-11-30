@@ -22,6 +22,9 @@ import {
   DOOR,
   DOOR_IN,
   DOOR_OUT,
+  PANTRY_DROP,
+  PANTRY_SHELF,
+  PANTRY_VAN_X,
   DOOR_X,
   FRONT,
   KITCHEN,
@@ -29,6 +32,7 @@ import {
   QUEUE_SPOTS,
   SEAT_OFFSET_X,
   STAIR_DOOR,
+  STREET,
   STAIR_FOOT,
   STAIR_HEAD,
   STAIR_TOP_OUT,
@@ -49,6 +53,7 @@ import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
+import { PANTRY_CRATES, SHELF, carriedCrateTexture, pantryShelfTexture } from './pantryArt';
 import { Terrace } from './Terrace';
 import { drawRoom } from './room';
 import { ART_RES, addArt, paintTexture, roundRect, vGradient, type Ctx } from './paint';
@@ -118,6 +123,8 @@ export interface ViewState {
     carShare: number;
   };
   busStopLevel: number;
+  // The pantry shelf: shown once the pantry is open, its crates follow the stock share (0 to 1).
+  pantry: { open: boolean; share: number };
   terrace: {
     level: number;
     // Seated customers per second the terrace adds to the seating rate.
@@ -323,6 +330,11 @@ export class RestaurantView {
   private readonly busStop: BusStop;
   private readonly daylight: DayLight;
   private lamps = 0;
+  private pantryShelf: Phaser.GameObjects.Image | null = null;
+  // Crates on the shelf right now, and whether a supplier's van is on its way (a restock fills the
+  // shelf when the crate arrives).
+  private shelfCrates = -1;
+  private deliveryActive = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -387,6 +399,7 @@ export class RestaurantView {
     this.lot.sync(state.parking.level, state.parking.valet, wasStarted);
     this.surroundings.setLotClosed(state.parking.level <= 0, wasStarted);
     this.busStop.sync(state.busStopLevel, wasStarted);
+    this.syncPantry(state.pantry);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
     this.deliveryCredit = Math.min(this.deliveryCredit + (this.flow.deliveryRate * delta) / 1000, 1.5);
     this.applyLooks(state.levels, wasStarted);
@@ -535,6 +548,76 @@ export class RestaurantView {
   // Brings a bus to the stop; onStop runs when it stands there and returns how many step off.
   callBus(onStop: () => number): void {
     void this.busStop.call(onStop);
+  }
+
+  // --- Pantry ------------------------------------------------------------------------------
+
+  // Crates on the shelf for a stock share: none when empty, at least one while there is any stock.
+  private cratesFor(share: number): number {
+    return share <= 0 ? 0 : Math.max(1, Math.ceil(share * PANTRY_CRATES - 1e-6));
+  }
+
+  private syncPantry(pantry: { open: boolean; share: number }): void {
+    if (!pantry.open) {
+      this.pantryShelf?.destroy();
+      this.pantryShelf = null;
+      this.shelfCrates = -1;
+      return;
+    }
+    const crates = this.cratesFor(pantry.share);
+    // A restock fills the shelf when the delivery arrives; running down shows at once.
+    if (crates === this.shelfCrates || (this.deliveryActive && crates > this.shelfCrates && this.shelfCrates >= 0)) return;
+    this.showShelf(crates);
+  }
+
+  private showShelf(crates: number): void {
+    this.shelfCrates = crates;
+    const key = pantryShelfTexture(this.scene, crates);
+    if (!this.pantryShelf) {
+      this.pantryShelf = addArt(this.scene, PANTRY_SHELF.x, PANTRY_SHELF.y, key, 14 + SHELF.width / 2, SHELF.height).setDepth(PANTRY_SHELF.y);
+    } else {
+      this.pantryShelf.setTexture(key);
+    }
+  }
+
+  // A supplier's van stops at the curb, the worker carries a crate through the door to the shelf
+  // and puts it down (the shelf fills), then walks back out. The van only waits for him to step out.
+  deliverPantry(): void {
+    if (this.deliveryActive || !this.pantryShelf) return;
+    this.deliveryActive = true;
+    void this.runPantryDelivery().catch(() => {}).finally(() => {
+      this.deliveryActive = false;
+      if (this.state) this.syncPantry(this.state.pantry);
+    });
+  }
+
+  private async runPantryDelivery(): Promise<void> {
+    const van = await this.streetLife.callVan(0, 0x4a9d4a, PANTRY_VAN_X);
+    const door = this.streetLife.direction(0) === -1 ? -80 : 80;
+    const start = { x: PANTRY_VAN_X + door, y: STREET.curb + 6 };
+    const worker = this.addPerson(new Person(this.scene, start.x, start.y, 'courier'));
+    const crate = this.scene.add.image(0, 0, carriedCrateTexture(this.scene)).setScale(1 / ART_RES);
+    const follow = () => crate.setPosition(worker.x, worker.y - 44).setDepth(worker.depth + 1);
+    this.scene.events.on(Phaser.Scenes.Events.UPDATE, follow);
+    follow();
+    // The van drives on as soon as he is on the pavement.
+    await this.delay(500);
+    this.streetLife.releaseBus(van);
+    try {
+      await this.walkIn(worker, 150);
+      await worker.walkTo(PANTRY_DROP, 150);
+      crate.setVisible(false);
+      this.showShelf(this.state ? this.cratesFor(this.state.pantry.share) : PANTRY_CRATES);
+      await this.delay(350);
+      await worker.walkTo(DOOR_IN, 150);
+      await worker.walkTo(DOOR, 150);
+      await worker.walkTo(DOOR_OUT, 150);
+      await worker.walkTo(start, 150);
+    } finally {
+      this.scene.events.off(Phaser.Scenes.Events.UPDATE, follow);
+      crate.destroy();
+      this.removePerson(worker);
+    }
   }
 
   // Called when the player taps a waiting VIP guest.

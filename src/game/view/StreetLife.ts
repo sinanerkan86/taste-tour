@@ -233,6 +233,19 @@ export class StreetLife {
     bus.stop = undefined;
   }
 
+  // A delivery van that drives in from the end of the lane and stops with its middle at stopX
+  // (the pantry's supplies). Resolves with the van once it stands; releaseBus() sends it on.
+  callVan(lane: number, body: number, stopX: number): Promise<Vehicle> {
+    return new Promise((resolve) => {
+      const tryNow = () => {
+        if (!this.spawnVehicle(lane, undefined, { spec: { shape: 'van' }, body }, undefined, undefined, { x: stopX, reached: false, done: resolve })) {
+          this.scene.time.delayedCall(400, tryNow);
+        }
+      };
+      tryNow();
+    });
+  }
+
   // x: where it appears (default: just off the screen on its side). Returns false when the
   // lane end is still taken by the last car.
   private spawnVehicle(

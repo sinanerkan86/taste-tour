@@ -201,6 +201,7 @@ Added 2026-11-07 as the first retention feature. When the game goes to the backg
 - **Research done:** the first running project that finishes ("Night Shift is ready in your Kitchen Lab").
 - **Till full:** offline earnings reach their cap (2h, more with Night Shift).
 - **Rush over:** Rush time runs out.
+- **Pantry empty** (added 2026-12-01, 6j): the fresh-ingredient stock runs out while the player is away; not sent with auto-order.
 
 - **Daily reward waiting:** at 11:00 local, today if today's reward is still waiting and it is before 11:00, else the next day. It comes on top of the limit below, but not within an hour of another reminder.
 
@@ -327,6 +328,30 @@ Wages, electricity, gas and water are modelled as a share of the **gross revenue
 - **Receipt:** when the restaurant closes for the night while the game is open, a paper slip slides in under the day chip for 7 s (tap to dismiss; modals cover it): revenue, wages, electricity, gas, water, net profit and, with savings owned, a green "Saved by upgrades" line (`dayReceipt`). The net is the live income earned since the previous closing (taps, ad rewards and daily gifts are not counted).
 - **Balance:** the sim bot buys savings by payback like any other upgrade. Because that is up to +23% income, `CITY.expectedBonusPerCity` went from 0.8 to 0.95. Greedy bot, time to a complete menu, before -> after: Istanbul 29m 1s -> 27m 27s, Rome 16m 35s -> 16m 50s, Paris 18m 22s -> 18m 47s, Cairo 18m 59s -> 19m 46s, Mumbai 18m 55s -> 17m 55s. The bot maxes all three tracks in every city.
 
+## 6j. Pantry: buying the dishes' ingredients (added 2026-12-01)
+
+Requested by a player: "you could buy the food ingredients the dishes need." Built as a **bonus, never a requirement**, so a player who is away never finds the restaurant stopped and the tuned numbers stay the baseline.
+
+- **Fresh bonus:** while the pantry has stock every dish sells fresh, income x (1 + `PANTRY.freshBonus`) = +20%. With an empty pantry the restaurant sells at the plain price (exactly the numbers of 6i). The multiplier sits in `boostMultiplier` next to Rush and the critic's review, so live income, taps' tips, bus payouts and events see it; `baseIncomePerSecond` stays without it (VIP tips, daily rewards and the restock price are measured against the plain income).
+- **Stock is seconds of service.** It drains 1:1 with real time, also offline. `earningsOver` integrates the bonus only over the stocked part of the interval (together with Rush and the review, over their own stretches), so offline earnings, the welcome-back reward and the time skip count it correctly.
+- **Restock** fills the pantry to its capacity. Price = `restockCostFraction` (0.5) x freshBonus x plain income per second x seconds added x (1 - supplier discount): half of the extra income the bought seconds bring, so restocking pays by about +10% of income net while stocked (+12% with the top supplier). It is bought with one tap, a "nearly full" pantry (within 5% of capacity) shows FULL, and the very first restock of a save is free (the "starter crate"; `pantry.starterUsed`).
+- **Suppliers** (`PANTRY.suppliers`, bought one tier at a time, costs in the city's cost scale, start over with a franchise):
+
+| Tier | Supplier | Capacity | Restock discount | Price (x city scale) |
+|---|---|---|---|---|
+| 0 | Street market | 1 h | none | free |
+| 1 | Wholesaler | 2 h | none | 5M |
+| 2 | Local farm | 4 h | -10% | 300M |
+| 3 | Organic farm | 8 h | -15% | 30B |
+| 4 | Global importer | 12 h | -20% | 5T, unlocks auto-order |
+
+- **Auto-order** (top tier, a switch in the pantry dialog): the pantry refills itself the moment it runs out, also offline. To keep the math exact and simple it is modelled as a continuous bonus net of the restocking cost, f x (1 - fraction x (1 - discount)) = +12%; the stock stays at capacity and money can never go below 0 (the net is always positive). While playing, a supplier's van still shows up every 4 minutes. The player's choice survives a franchise (it works again once the supplier is at the top tier).
+- **Unlock:** the pantry appears when the second dish is on the menu (again after each franchise). Saves without a pantry start empty at tier 0.
+- **UI:** a Pantry row on top of the Menu tab (the eight rows are the pantry and seven dishes): crate-of-vegetables icon, "Pantry" + supplier name, a stock gauge, time left and "+20% dish prices" (or "Empty: normal prices"), a Restock button (price, FREE, FULL). Tapping the row opens the Pantry dialog (stock and restock, the supplier ladder with an upgrade button, the auto-order switch at the top tier and a line of three typical ingredients of the city's cuisine, in all four languages). The upgrade hints (shimmer + gold dot on the Menu tab) point at a restock when the pantry is below 25% and affordable. Dev: `/?pantry=<seconds>` (opens the pantry and sets the stock), `/?supplier=<tier>`.
+- **Scene:** a wooden shelf in the kitchen against the back wall (between the stairs door and the stove counter) whose crates of produce follow the stock: 6 crates when full down to one empty crate when dry (`src/game/view/pantryArt.ts`). A restock sends a green supplier van to the curb; its driver-worker steps out, the van drives on, and the worker carries a crate in through the door to the shelf (which fills when he puts it down) and walks back out. The van never waits for him, so it does not hold up traffic.
+- **Reminder:** a "pantry empty" notification when the stock runs out while the player is away (not with auto-order); same anti-nag rules as 6c.
+- **Balance:** the simulation cannot model offline time, so it assumes a player who is away 3 hours on average between sessions and refills at each session: the pantry is stocked min(1, capacity / 3 h) of the real time and every stocked second was paid for (`PANTRY.simAwaySeconds`, `pantrySimMultiplier` in `tools/sim/simulate.ts`; the bot buys supplier tiers by payback; top tier = always stocked). The tier prices were set so the bot buys tier 1 at about 2-5 min, tier 2 at 6-12 min, tier 3 at 14-24 min and tier 4 (auto-order) at 20-32 min in each city (roughly 20-25%, 40-50% and 60-75% of a city run for tiers 2-4). That is +3% income with the street market, +7% with the wholesaler and +11-12% from the local farm up. `npm run sim` city times were not re-tuned (the design decision is to keep the numbers as designed): time to a complete menu, before -> after: Istanbul 27m 27s -> 25m 24s, Rome 16m 50s -> 15m 57s, Paris 18m 47s -> 15m 11s, Cairo 19m 46s -> 17m 3s, Mumbai 17m 55s -> 15m 13s. `CITY.expectedBonusPerCity` stays 0.95; raise it (about 0.95 -> 1.0) if the cities should take as long as before.
+
 ## 7. Economy math
 
 All numbers live in `src/core/economy/config.ts`. Balance is checked with the simulation (`npm run sim`, or `/sim.html` on the dev server for charts).
@@ -344,6 +369,8 @@ All numbers live in `src/core/economy/config.ts`. Balance is checked with the si
 ### Bot policies and strategy (2026-11-20)
 
 `npm run sim -- --policy all` runs three bots and prints city time, time to a complete menu and stars: **greedy** (best payback per cost), **even** (only ever upgrades the busiest section, like the old game) and **specialist** (kitchen, dining room and waiters run ahead until their specialty caps; the rest only under pressure). Targets: greedy and specialist within ~10% of each other in stars per hour, the even bot may be up to ~25-30% behind (ignoring specialties should cost something), and greedy stays within ~10% of the pre-flow baseline for cities 2-5 (time to a complete menu 16-19 min). The specialist ends with clearly bigger bonuses (about +26% Comfort, +29% Quality, +13% Service against +20 / +13 / 0 for greedy). The first city's star stop is noisy; compare its time to a complete menu (about 29 min against 33 min before).
+
+The pantry (6j) adds a stocked-share model to the sim's income (about +10% from the local farm on); it shortens the first five cities by 7-19% against the numbers below, which were measured before it.
 
 ### Simulated pacing (greedy bot, active play, no ads)
 

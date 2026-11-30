@@ -376,6 +376,46 @@ export const SAFE = {
   costs: [2e4, 1e8, 3e10, 5e11],
 };
 
+// Pantry (GDD 6j): fresh ingredients are a bonus, never a requirement. While the pantry has stock
+// the dishes sell fresh (income x (1 + freshBonus)); with an empty pantry the restaurant simply
+// sells at the plain price. Stock is measured in seconds of service and drains with real time, also
+// offline. Restocking fills the pantry to its capacity for a fraction of the extra income those
+// seconds bring, so it always pays (by about +10% net) and never has to be done to keep going.
+export interface SupplierTier {
+  // Seconds of stock the pantry holds.
+  capacitySeconds: number;
+  // Discount on restocking (0.1 = 10% cheaper).
+  discount: number;
+  // Cost to move up to this tier, in the city's cost scale (tier 0 is free).
+  cost: number;
+}
+
+export const PANTRY = {
+  // The dishes' income multiplier bonus while stocked (0.2 = +20%).
+  freshBonus: 0.2,
+  // What restocking costs, as a share of the extra income the bought seconds bring.
+  restockCostFraction: 0.5,
+  // The pantry shows up once this dish (menu position) is on the menu.
+  unlockDish: 1,
+  // A restock must add at least this share of the capacity (otherwise the pantry counts as full).
+  minRestockShare: 0.05,
+  // Below this share of the capacity the upgrade hints point at the pantry.
+  hintShare: 0.25,
+  // The lowest tier that unlocks the auto-order switch.
+  autoOrderTier: 4,
+  // Tiers are bought one at a time. The cost list is tuned with `npm run sim` (the bot buys tier 1 after a few minutes and tier 4 around three quarters of the way through a city).
+  suppliers: [
+    { capacitySeconds: 1 * 3600, discount: 0, cost: 0 },
+    { capacitySeconds: 2 * 3600, discount: 0, cost: 5e6 },
+    { capacitySeconds: 4 * 3600, discount: 0.1, cost: 3e8 },
+    { capacitySeconds: 8 * 3600, discount: 0.15, cost: 3e10 },
+    { capacitySeconds: 12 * 3600, discount: 0.2, cost: 5e12 },
+  ] as SupplierTier[],
+  // The balance simulation assumes the player is away this long between sessions on average, so the
+  // pantry is stocked min(1, capacity / awaySeconds) of the real time (it is refilled at each session).
+  simAwaySeconds: 3 * 3600,
+};
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 

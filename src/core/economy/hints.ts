@@ -1,5 +1,5 @@
 import type { SavingsId, SectionId } from './config';
-import { SAVINGS_IDS, SECTION_IDS } from './config';
+import { PANTRY, SAVINGS_IDS, SECTION_IDS } from './config';
 import { nextMilestone } from './formulas';
 import {
   canBuyRoofBar,
@@ -18,10 +18,11 @@ import {
   type BuyPlan,
 } from './actions';
 import { busStopBuyPlan, busStopCost } from './busStop';
+import { canRestock, pantryShare, restockCost } from './pantry';
 import type { EconomyState } from './state';
 
 // The upgrade rows that can carry a hint in the panel (one per row, sections by their id).
-export type HintRow = SectionId | 'delivery' | 'safe' | 'parking' | 'valet' | 'busStop' | 'terrace' | 'roofBar' | SavingsId;
+export type HintRow = SectionId | 'delivery' | 'safe' | 'parking' | 'valet' | 'busStop' | 'terrace' | 'roofBar' | 'pantry' | SavingsId;
 
 // Whether the levels the money covers (at least the next one) reach the next milestone.
 function reachesMilestone(state: EconomyState, level: number, plan: BuyPlan): boolean {
@@ -30,7 +31,7 @@ function reachesMilestone(state: EconomyState, level: number, plan: BuyPlan): bo
 }
 
 // Rows worth pointing at: something new or one-time that the money covers (the lot, valet, bus
-// stop, delivery, terrace, roof bar, the first Night Safe level), or levels the money covers that
+// stop, delivery, terrace, roof bar, the first Night Safe level, a restock of an emptied pantry), or levels the money covers that
 // reach the row's next milestone. A plain "one more level" gets no hint.
 export function upgradeHints(state: EconomyState): Set<HintRow> {
   const hints = new Set<HintRow>();
@@ -47,5 +48,7 @@ export function upgradeHints(state: EconomyState): Set<HintRow> {
   if (state.terraceLevel === 0 ? can(terraceCost(state)) : reachesMilestone(state, state.terraceLevel, terraceBuyPlan(state, 'max'))) hints.add('terrace');
   for (const id of SAVINGS_IDS) if (can(savingsCost(state, id))) hints.add(id);
   if (canBuyRoofBar(state) && can(roofBarCost(state))) hints.add('roofBar');
+  // Restocking is worth a look once the pantry is nearly empty and the money covers it.
+  if (canRestock(state) && pantryShare(state) < PANTRY.hintShare && can(restockCost(state))) hints.add('pantry');
   return hints;
 }

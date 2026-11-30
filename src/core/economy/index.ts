@@ -13,4 +13,5 @@ export * from './shop';
 export * from './busStop';
 export * from './day';
 export * from './expenses';
+export * from './pantry';
 export * from './hints';

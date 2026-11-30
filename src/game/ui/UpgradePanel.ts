@@ -2,6 +2,12 @@ import Phaser from 'phaser';
 import {
   type HintRow,
   BUY_AMOUNTS,
+  PANTRY,
+  autoOrderActive,
+  canRestock,
+  pantryShare,
+  pantryUnlocked,
+  restockCost,
   DISH_MAX_LEVEL,
   DISH_TIERS,
   MILESTONE_BONUS,
@@ -66,7 +72,7 @@ import { FONT, GAME_WIDTH, LAYOUT, PALETTE, toCss } from '../config';
 import { adIcon } from '../ads/AdService';
 import { DISH_COLORS, SECTION_COLORS } from '../colors';
 import { BUTTON_STYLES, Button } from './Button';
-import { busStopIcon, deliveryIcon, dishIcon, energyIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, staffPlanIcon, terraceIcon, utilitiesIcon, valetIcon } from './icons';
+import { busStopIcon, pantryIcon, deliveryIcon, dishIcon, energyIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, staffPlanIcon, terraceIcon, utilitiesIcon, valetIcon } from './icons';
 import { ART_RES, paintTexture, roundRect, vGradient } from '../view/paint';
 import { card, outlined } from './style';
 import { saveSettings, settings } from '../settings';
@@ -138,9 +144,12 @@ interface RowView {
   // specialty line. Rows without a load keep the two-line layout.
   load?: number | null;
   specialty?: { text: string; active: boolean } | null;
+  // A plain meter under the detail line instead of a load gauge (the pantry's stock): fill 0 to 1.
+  meter?: { fill: number; color: number } | null;
 }
 
 // The load gauge: green while the section has room, amber near its limit, red under pressure.
+const METER_HEIGHT = 15;
 const GAUGE = { height: 6, green: 0x4a8c3a, amber: 0xe0a100, red: 0xc0392b, amberFrom: 0.75, redFrom: 1 };
 
 
@@ -179,10 +188,12 @@ class UpgradeRow extends Phaser.GameObjects.Container {
   private readonly shimmer: Phaser.GameObjects.Image;
   private shimmerTween: Phaser.Tweens.Tween | null = null;
 
-  constructor(scene: Phaser.Scene, y: number, onBuy: () => void, onHelp?: () => void) {
+  constructor(scene: Phaser.Scene, y: number, onBuy: () => void, onHelp?: () => void, onTap?: () => void) {
     super(scene, 0, y);
     const width = GAME_WIDTH - MARGIN * 2;
     this.bg = scene.add.image(GAME_WIDTH / 2, 0, '__DEFAULT').setScale(1 / ART_RES);
+    // Tapping the row itself (not its buttons) can open something, like the pantry's dialog.
+    if (onTap) this.bg.setInteractive({ useHandCursor: true }).on('pointerup', onTap);
     this.icon = scene.add.image(MARGIN + 56, 0, '__DEFAULT').setScale(1 / ART_RES);
     this.lock = scene.add.image(MARGIN + 80, 22, lockIcon(scene)).setScale(1 / ART_RES).setVisible(false);
     this.title = scene.add
@@ -235,10 +246,12 @@ class UpgradeRow extends Phaser.GameObjects.Container {
     this.level.setText(view.level);
     this.level.x = this.title.x + this.title.width + 12;
     const tag = view.tag ?? null;
-    const threeLines = view.load !== undefined && view.load !== null;
-    this.title.y = threeLines ? -29 : -20;
-    this.level.y = this.tag.y = threeLines ? -27 : -18;
-    this.detail.y = threeLines ? -2 : 22;
+    const threeLines = (view.load !== undefined && view.load !== null) || !!view.meter;
+    // A meter row (the pantry) has a proper bar along the bottom, so its text sits a little higher.
+    const meter = !!view.meter;
+    this.title.y = meter ? -27 : threeLines ? -29 : -20;
+    this.level.y = this.tag.y = meter ? -25 : threeLines ? -27 : -18;
+    this.detail.y = meter ? 5 : threeLines ? -2 : 22;
     this.renderLoad(view);
     this.tag.setVisible(tag !== null);
     if (tag && this.tag.text !== tag.text) this.tag.setText(tag.text);
@@ -275,7 +288,7 @@ class UpgradeRow extends Phaser.GameObjects.Container {
 
   // The load gauge along the bottom of a section row and its specialty line.
   private renderLoad(view: RowView): void {
-    const threeLines = view.load !== undefined && view.load !== null;
+    const threeLines = (view.load !== undefined && view.load !== null) || !!view.meter;
     const show = threeLines && !!view.specialty;
     this.specialty.setVisible(show);
     if (show) {
@@ -284,7 +297,7 @@ class UpgradeRow extends Phaser.GameObjects.Container {
       const room = GAME_WIDTH - MARGIN * 2 - BUTTON_WIDTH - 150;
       this.specialty.setScale(Math.min(1, room / Math.max(1, this.specialty.width)));
     }
-    const key = threeLines ? view.load!.toFixed(2) : '';
+    const key = view.meter ? `m${view.meter.fill.toFixed(3)}:${view.meter.color}` : threeLines ? view.load!.toFixed(2) : '';
     if (key === this.lastGauge) return;
     this.lastGauge = key;
     this.gauge.clear();
@@ -292,6 +305,18 @@ class UpgradeRow extends Phaser.GameObjects.Container {
     const x = MARGIN + 112;
     const width = GAME_WIDTH - MARGIN * 2 - BUTTON_WIDTH - 150;
     const y = 36;
+    if (view.meter) {
+      // A visible track (with a rim) even when the bar is empty.
+      const h = METER_HEIGHT;
+      const top = 27;
+      this.gauge.fillStyle(0x000000, 0.2).fillRoundedRect(x, top, width, h, h / 2);
+      this.gauge.lineStyle(2, 0x8a6a45, 0.6).strokeRoundedRect(x, top, width, h, h / 2);
+      if (view.meter.fill > 0) {
+        this.gauge.fillStyle(view.meter.color, 1).fillRoundedRect(x + 2, top + 2, Math.max(h - 4, (width - 4) * view.meter.fill), h - 4, (h - 4) / 2);
+        this.gauge.fillStyle(0xffffff, 0.3).fillRoundedRect(x + 6, top + 4, Math.max(0, (width - 12) * view.meter.fill - 8), 3, 1.5);
+      }
+      return;
+    }
     // Full bar = a load of 1.5; the amber and red marks sit where the colours change.
     const fill = Math.min(1, view.load! / 1.5);
     const color = view.load! > GAUGE.redFrom ? GAUGE.red : view.load! >= GAUGE.amberFrom ? GAUGE.amber : GAUGE.green;
@@ -500,10 +525,13 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   private readonly roofBarRow: UpgradeRow;
   private readonly savingsRows: Record<SavingsId, UpgradeRow>;
   private readonly dishRows: UpgradeRow[];
+  private readonly pantryRow: UpgradeRow;
+  // Whether the pantry row is laid out on the Menu tab (it appears with the second dish).
+  private pantryShown = false;
   private readonly labRows: LabRow[];
   private readonly labInfo: Phaser.GameObjects.Text;
   private readonly labBadge: Phaser.GameObjects.Container;
-  private readonly hintDots: Record<'restaurant' | 'expand', Phaser.GameObjects.Container>;
+  private readonly hintDots: Record<'restaurant' | 'menu' | 'expand', Phaser.GameObjects.Container>;
   private hints = new Set<HintRow>();
   private readonly tabButtons: Record<Tab, Button>;
   private readonly amountButton: Button;
@@ -524,6 +552,9 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     onBuySavings: (id: SavingsId) => void,
     // The staff help ad on the busiest section's row.
     onStaffHelp: (id: SectionId) => void,
+    // The pantry row: its restock button, and a tap on the row itself (opens the pantry dialog).
+    onRestock: () => void,
+    onOpenPantry: () => void,
   ) {
     // The scene places the panel at the bottom of the screen.
     super(scene, 0, 0);
@@ -559,7 +590,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       scene.tweens.add({ targets: glow, scale: 1.45, alpha: 0.15, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       return container;
     };
-    this.hintDots = { restaurant: makeDot(0), expand: makeDot(3) };
+    this.hintDots = { restaurant: makeDot(0), menu: makeDot(1), expand: makeDot(3) };
     // A grip on the top edge closes the open drawer.
     const grip = scene.add.graphics();
     grip.fillStyle(0xc98a4a, 1).fillRoundedRect(-70, -26, 140, 40, 18);
@@ -567,7 +598,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     grip.lineStyle(6, 0xb0763c, 1).beginPath().moveTo(-18, -9).lineTo(0, 3).lineTo(18, -9).strokePath();
     this.handle = scene.add.container(GAME_WIDTH / 2, -6, [grip]).setSize(220, 70).setVisible(false);
     this.handle.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.close());
-    this.add([...TABS.map((tab) => this.tabButtons[tab]), this.amountButton, this.labBadge, this.hintDots.restaurant, this.hintDots.expand, this.handle]);
+    this.add([...TABS.map((tab) => this.tabButtons[tab]), this.amountButton, this.labBadge, this.hintDots.restaurant, this.hintDots.menu, this.hintDots.expand, this.handle]);
 
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
     this.sectionRows = SECTION_IDS.map(
@@ -582,6 +613,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.roofBarRow = new UpgradeRow(scene, rowY(4), onBuyRoofBar);
     this.savingsRows = Object.fromEntries(SAVINGS_IDS.map((id, i) => [id, new UpgradeRow(scene, rowY(5 + i), () => onBuySavings(id))])) as Record<SavingsId, UpgradeRow>;
     this.dishRows = DISH_TIERS.map((_, i) => new UpgradeRow(scene, rowY(i), () => onBuyDish(i)));
+    this.pantryRow = new UpgradeRow(scene, rowY(0), onRestock, undefined, onOpenPantry);
     this.labRows = RESEARCH_IDS.map((id, i) => new LabRow(scene, rowY(i), id, () => onResearch(id)));
     this.labInfo = scene.add
       .text(GAME_WIDTH / 2, rowY(RESEARCH_IDS.length), '', {
@@ -592,7 +624,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
         lineSpacing: 6,
       })
       .setOrigin(0.5);
-    this.add([...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.terraceRow, this.roofBarRow, ...Object.values(this.savingsRows), ...this.dishRows, ...this.labRows, this.labInfo]);
+    this.add([...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.terraceRow, this.roofBarRow, ...Object.values(this.savingsRows), ...this.dishRows, this.pantryRow, ...this.labRows, this.labInfo]);
 
     this.applyMode();
     scene.add.existing(this);
@@ -735,6 +767,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.safeRow.pulse();
   }
 
+  pulsePantry(): void {
+    this.pantryRow.pulse();
+  }
+
   pulseDish(index: number): void {
     this.dishRows[index].pulse();
   }
@@ -766,6 +802,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.busStopRow.setHinted(hints.has('busStop'));
     this.terraceRow.setHinted(hints.has('terrace'));
     this.roofBarRow.setHinted(hints.has('roofBar'));
+    this.pantryRow.setHinted(hints.has('pantry'));
     for (const id of SAVINGS_IDS) this.savingsRows[id].setHinted(hints.has(id));
     this.refreshHintDots();
   }
@@ -776,20 +813,25 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const restaurant = SECTION_IDS.some((id) => h.has(id)) || h.has('delivery') || h.has('safe');
     const expand = h.has('parking') || h.has('valet') || h.has('busStop') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id));
     this.hintDots.restaurant.setVisible(restaurant && open !== 'restaurant');
+    this.hintDots.menu.setVisible(h.has('pantry') && open !== 'menu');
     this.hintDots.expand.setVisible(expand && open !== 'expand');
   }
 
   // Shows the rows of the current mode at their places and hides the rest.
   private applyMode(): void {
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
-    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.terraceRow, this.roofBarRow, ...Object.values(this.savingsRows), ...this.dishRows, ...this.labRows];
+    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.terraceRow, this.roofBarRow, ...Object.values(this.savingsRows), ...this.dishRows, this.pantryRow, ...this.labRows];
     all.forEach((row) => row.setVisible(false));
     this.labInfo.setVisible(false);
     const mode = this.mode;
     const tab = mode.kind === 'tab' ? mode.tab : null;
     let shown: Phaser.GameObjects.Container[] = [];
     if (tab === 'restaurant') shown = [...this.sectionRows, this.deliveryRow, this.safeRow];
-    else if (tab === 'menu') shown = this.dishRows;
+    else if (tab === 'menu') {
+      // The pantry sits on top once it is open, and the dishes move down a row.
+      this.pantryShown = !!this.lastState && pantryUnlocked(this.lastState);
+      shown = this.pantryShown ? [this.pantryRow, ...this.dishRows] : this.dishRows;
+    }
     else if (tab === 'lab') shown = this.labRows;
     else if (tab === 'expand') shown = [this.parkingRow, this.valetRow, this.busStopRow, this.terraceRow, this.roofBarRow, ...Object.values(this.savingsRows)];
     else if (mode.kind === 'spot') shown = this.spotRows(mode.spot);
@@ -1074,7 +1116,37 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     });
   }
 
+  // The pantry: stock gauge, what it does right now, and a restock button.
+  private refreshPantry(state: EconomyState): void {
+    const share = pantryShare(state);
+    const auto = autoOrderActive(state);
+    const stocked = state.pantry.stockSeconds > 0 || auto;
+    const bonus = Math.round(PANTRY.freshBonus * 100);
+    const cost = restockCost(state);
+    const can = canRestock(state);
+    const detail = auto
+      ? t('pantry.auto', { bonus })
+      : stocked
+        ? t('pantry.stocked', { time: tDurationShort(Math.ceil(state.pantry.stockSeconds)), bonus })
+        : t('pantry.empty');
+    this.pantryRow.render({
+      title: t('row.pantry'),
+      level: t(`supplier.${state.pantry.supplier}` as TranslationKey),
+      detail,
+      buttonLabel: !can ? t('pantry.full') : cost <= 0 ? t('pantry.free') : formatNumber(cost),
+      buttonIcon: can && cost > 0,
+      affordable: can && state.money >= cost,
+      buyable: can,
+      highlight: false,
+      icon: pantryIcon(this.scene),
+      locked: false,
+      meter: { fill: auto ? 1 : share, color: share > 0.25 || auto ? GAUGE.green : share > 0 ? GAUGE.amber : GAUGE.red },
+    });
+  }
+
   private refreshDishes(state: EconomyState): void {
+    if (pantryUnlocked(state) !== this.pantryShown) this.applyMode();
+    if (this.pantryShown) this.refreshPantry(state);
     const nextLocked = nextLockedDish(state);
     const city = cityConfig(state.city);
     DISH_TIERS.forEach((_, i) => {

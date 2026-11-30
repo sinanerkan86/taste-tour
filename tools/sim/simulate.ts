@@ -22,6 +22,8 @@ import {
   deliveryFlow,
   arrivals,
   canBuyValet,
+  SAVINGS_IDS,
+  savingsCost,
   parkingCost,
   terraceCost,
   roofBarCost,
@@ -119,6 +121,8 @@ export interface CycleResult {
   finalSpecialties: Record<SectionId, number>;
   finalLoads: Record<SectionId, number>;
   finalDishLevels: number[];
+  // Savings tiers (energy/utilities/staff) at the end of the cycle.
+  finalSavings: number[];
   // Delivery: when it opened (seconds into the cycle), courier level and its share of income at
   // the end, and the share of time the kitchen held it back.
   deliveryOpened: number | null;
@@ -187,6 +191,7 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
   }));
 
   options.push({ label: 'delivery', targets: ['delivery'], cost: deliveryCost(state), apply: (s) => s.deliveryLevel++ });
+  for (const id of SAVINGS_IDS) options.push({ label: `savings ${id}`, targets: [`savings ${id}`], cost: savingsCost(state, id), apply: (s) => s.savings[id]++ });
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
   options.push({ label: 'terrace', targets: ['terrace'], cost: terraceCost(state), apply: (s) => s.terraceLevel++ });
@@ -236,6 +241,7 @@ function clone(state: EconomyState): EconomyState {
     dishLevels: [...state.dishLevels],
     lab: { levels: { ...state.lab.levels }, slots: state.lab.slots.map((slot) => ({ ...slot })) },
     perks: { ...state.perks },
+    savings: { ...state.savings },
     chefs: structuredClone(state.chefs),
     purchases: { ...state.purchases },
   };
@@ -281,6 +287,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       finalSpecialties: bonusesOf(state),
       finalLoads: sectionLoad(state),
       finalDishLevels: [...state.dishLevels],
+      finalSavings: SAVINGS_IDS.map((id) => state.savings[id]),
       deliveryOpened: null,
       finalDeliveryLevel: 0,
       deliveryShare: 0,
@@ -343,6 +350,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.finalSpecialties = bonusesOf(state);
     cycle.finalLoads = sectionLoad(state);
     cycle.finalDishLevels = [...state.dishLevels];
+    cycle.finalSavings = SAVINGS_IDS.map((id) => state.savings[id]);
     cycle.finalDeliveryLevel = state.deliveryLevel;
     cycle.finalParkingLevel = state.parkingLevel;
     cycle.carBillMultiplier = arrivals(state).billMultiplier;

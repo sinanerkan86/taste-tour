@@ -89,6 +89,8 @@ import {
   busPayout,
   buyBusStopLevels,
   buyRoofBar,
+  buySavings,
+  dayReceipt,
   buyTerraceLevels,
   terraceRate,
   deliveryFlow,
@@ -108,6 +110,7 @@ import {
   type DailyTask,
   type TaskKind,
   type ResearchId,
+  type SavingsId,
   type SectionId,
 } from '../../core/economy';
 import { ART_RES } from '../view/paint';
@@ -126,6 +129,7 @@ import { AdOfferModal } from '../ui/AdOfferModal';
 import { BUTTON_STYLES, Button } from '../ui/Button';
 import { DailyModal, taskLabel } from '../ui/DailyModal';
 import { DayChip } from '../ui/DayChip';
+import { DayReceipt } from '../ui/DayReceipt';
 import { EventBar, type EventView } from '../ui/EventBar';
 import { FranchiseModal } from '../ui/FranchiseModal';
 import { PerkModal, PerksModal } from '../ui/PerkModal';
@@ -266,6 +270,9 @@ export class RestaurantScene extends Phaser.Scene {
   private forcedEvent: EventKind | null = null;
   private eventBar!: EventBar;
   private dayChip!: DayChip;
+  // Live income since the last closing and the receipt slip on screen (one at a time).
+  private dayEarned = 0;
+  private receipt: DayReceipt | null = null;
   private lastPhase: DayPhaseId = 'morning';
   // Whether the doors are open (null until the first frame, so starting a session announces nothing).
   private open: boolean | null = null;
@@ -352,6 +359,7 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.buyBusStop(),
       () => this.buyTerrace(),
       () => this.buyRoofBar(),
+      (id) => this.buySavings(id),
       (id) => this.offerStaffHelp(id),
     );
     this.panel.onTabChange = (tab) => {
@@ -1270,8 +1278,25 @@ export class RestaurantScene extends Phaser.Scene {
     this.view.setClosedSign(open ? null : t('day.closed').toUpperCase());
     audio.setNight(!open);
     if (first) return;
+    if (!open) this.showReceipt();
     audio.play(open ? 'unlock' : 'look', 0.7);
     banner(this, BANNER_Y, t(open ? 'banner.open' : 'banner.closed'), open ? PALETTE.success : PALETTE.tileBlue);
+  }
+
+  // Closing time: the slip with the day's books (the live income since the last closing, split into
+  // revenue and expenses). A slip still on screen is replaced; nothing is shown for an empty day.
+  private showReceipt(): void {
+    const earned = this.dayEarned;
+    this.dayEarned = 0;
+    if (earned <= 0) return;
+    this.receipt?.destroy();
+    const receipt = dayReceipt(earned, this.economy);
+    if (receipt.gross < 1) return;
+    const slip = new DayReceipt(this, 20, this.dayChip.y + 56, receipt, () => {
+      if (this.receipt === slip) this.receipt = null;
+    }).setDepth(FX_DEPTH - 2);
+    this.receipt = slip;
+    audio.play('coin', 0.6);
   }
 
   // The day at a glance under the chip; it closes after a few seconds or on the next tap.
@@ -1294,7 +1319,7 @@ export class RestaurantScene extends Phaser.Scene {
 
   // Called every frame; delta is milliseconds since the previous frame.
   update(time: number, delta: number): void {
-    advanceTime(this.economy, delta / 1000);
+    this.dayEarned += advanceTime(this.economy, delta / 1000);
     // The day goes on while the game is open; a rush or the night changes the entrance's arrivals and
     // with them the income (offline earnings do not see it).
     advanceDay(this.economy, delta / 1000);
@@ -1307,7 +1332,9 @@ export class RestaurantScene extends Phaser.Scene {
     // No guests arrive while closed, but the room keeps its normal rates for the guests still inside.
     const dayFactor = dayArrivalMultiplier(this.economy);
     const viewFactor = dayFactor > 0 ? dayFactor : 1;
-    earn(this.economy, dayBonusPerSecond(this.economy, dayFactor) * (delta / 1000));
+    const dayBonus = dayBonusPerSecond(this.economy, dayFactor) * (delta / 1000);
+    earn(this.economy, dayBonus);
+    this.dayEarned += dayBonus;
     this.updateDay(delta / 1000, dayFactor);
     this.track('playTime', delta / 1000);
     this.room.update(delta);
@@ -1470,6 +1497,16 @@ export class RestaurantScene extends Phaser.Scene {
         this.note(t('banner.milestone', { name: t('row.terrace'), bonus: MILESTONE_BONUS.section }));
       }
     }
+    this.refreshUi();
+  }
+
+  // A savings tier lowers the running costs: a small celebration, no scene change.
+  private buySavings(id: SavingsId): void {
+    if (!buySavings(this.economy, id)) return;
+    void this.saveGame();
+    this.panel.pulseSavings(id);
+    this.track('upgrades', 1);
+    this.celebratePurchase();
     this.refreshUi();
   }
 

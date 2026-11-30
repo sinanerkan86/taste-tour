@@ -18,6 +18,7 @@ import {
 } from './config';
 import type { ChefState } from './chefs';
 import type { Purchases } from './shop';
+import { netMultiplier, type SavingsLevels } from './expenses';
 
 // Permanent progress that survives franchises: Kitchen Lab research and franchise perks.
 export interface LabSlot {
@@ -58,6 +59,7 @@ interface Bonuses {
   chefs: ChefState;
   purchases: Purchases;
   safeLevel: number;
+  savings: SavingsLevels;
 }
 
 // What the recruited chefs with this skill add together (see CHEFS for the units).
@@ -67,15 +69,16 @@ export function chefBonus(state: Bonuses, skill: ChefSkill): number {
   return sum;
 }
 
-// Every permanent income bonus together: Chef Stars, Secret Spices, Famous Chain, the chefs and
-// the Golden Kitchen.
+// Every permanent income bonus together: Chef Stars, Secret Spices, Famous Chain, the chefs, the
+// Golden Kitchen and the savings on running costs (net multiplier, see expenses.ts).
 export function incomeMultiplier(state: Bonuses): number {
   return (
     (1 + state.stars * PRESTIGE.bonusPerStar) *
     (1 + state.lab.levels.spices * LAB.spicesIncome) *
     (1 + state.perks.chain * PERK.chainIncome) *
     (1 + chefBonus(state, 'income')) *
-    (state.purchases.golden_kitchen ? SHOP.goldenIncome : 1)
+    (state.purchases.golden_kitchen ? SHOP.goldenIncome : 1) *
+    netMultiplier(state)
   );
 }
 

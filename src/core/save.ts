@@ -5,6 +5,8 @@ import {
   WEEKLY,
   PRODUCT_IDS,
   SAFE,
+  SAVINGS_IDS,
+  savingsMaxTier,
   chefMaxLevel,
   cardsSpentOn,
   DISH_TIERS,
@@ -89,6 +91,7 @@ export function parseSave(json: string): SaveData | null {
     chefs: fresh.chefs,
     purchases: fresh.purchases,
     safeLevel: 0,
+    savings: fresh.savings,
     deliveryLevel: Math.max(0, Math.floor(finiteOr(saved.deliveryLevel, 0))),
     parkingLevel: Math.max(0, Math.floor(finiteOr(saved.parkingLevel, 0))),
     // Valet service needs a lot.
@@ -113,6 +116,7 @@ export function parseSave(json: string): SaveData | null {
   if (typeof perChef === 'object' && perChef !== null) {
     for (const value of Object.values(perChef)) economy.chefs.pool += Math.max(0, Math.floor(finiteOr(value, 0)));
   }
+  for (const id of SAVINGS_IDS) economy.savings[id] = Math.min(savingsMaxTier(id), Math.max(0, Math.floor(finiteOr(saved.savings?.[id], 0))));
   for (const id of PRODUCT_IDS) economy.purchases[id] = saved.purchases?.[id] === true;
   economy.safeLevel = Math.min(SAFE.costs.length, Math.max(0, Math.floor(finiteOr(saved.safeLevel, 0))));
   for (const id of PERK_IDS) {

@@ -4,6 +4,7 @@ import { incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabStat
 import { newChefs, type ChefState } from './chefs';
 import { newPurchases, type Purchases } from './shop';
 import { newDaily, type DailyState } from './daily';
+import { newSavings, type SavingsLevels } from './expenses';
 
 export interface EconomyState {
   money: number;
@@ -41,6 +42,8 @@ export interface EconomyState {
   safeLevel: number;
   // Courier level of this restaurant; 0 while delivery is not open. Starts over with a franchise.
   deliveryLevel: number;
+  // Savings tiers on running costs (see expenses.ts); they start over with a franchise.
+  savings: SavingsLevels;
   // Parking lot level (0 = no lot yet) and whether it has valet service. Both start over with a franchise.
   parkingLevel: number;
   valet: boolean;
@@ -82,6 +85,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     purchases: newPurchases(),
     safeLevel: 0,
     deliveryLevel: 0,
+    savings: newSavings(),
     parkingLevel: 0,
     valet: false,
     terraceLevel: 0,

@@ -1609,3 +1609,120 @@ export function roofBarIcon(scene: Phaser.Scene): string {
     }),
   );
 }
+
+export const SAVINGS_COLORS = { energy: 0xf2b630, utilities: 0x2f9bd8, staff: 0x4a9a5a };
+
+// A glowing light bulb with a screw base, for the Energy savings row.
+export function energyIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-savings-energy', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, SAVINGS_COLORS.energy, (c) => {
+      c.fillStyle = vGradient(c, -24, 8, [
+        [0, '#fff6b0'],
+        [1, '#ffc93a'],
+      ]);
+      c.beginPath();
+      c.moveTo(-8, 12);
+      c.bezierCurveTo(-8, 4, -18, 0, -18, -10);
+      c.bezierCurveTo(-18, -22, 18, -22, 18, -10);
+      c.bezierCurveTo(18, 0, 8, 4, 8, 12);
+      c.closePath();
+      c.fill();
+      outline(c);
+      // Filament.
+      c.strokeStyle = '#c47a10';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-5, 10);
+      c.lineTo(-5, -2);
+      c.lineTo(0, -8);
+      c.lineTo(5, -2);
+      c.lineTo(5, 10);
+      c.stroke();
+      // Screw base.
+      c.fillStyle = vGradient(c, 12, 26, [
+        [0, '#c9ced6'],
+        [1, '#7d8591'],
+      ]);
+      roundRect(c, -8, 12, 16, 7, 2);
+      c.fill();
+      roundRect(c, -6, 19, 12, 6, 3);
+      c.fill();
+    }),
+  );
+}
+
+// A flame next to a water drop, for the Kitchen utilities row (gas and water).
+export function utilitiesIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-savings-utilities', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, SAVINGS_COLORS.utilities, (c) => {
+      // Flame on the left.
+      c.fillStyle = vGradient(c, -22, 22, [
+        [0, '#ffd34d'],
+        [0.5, '#f58a2c'],
+        [1, '#e03c20'],
+      ]);
+      c.beginPath();
+      c.moveTo(-12, -22);
+      c.bezierCurveTo(-10, -12, -24, -6, -22, 8);
+      c.bezierCurveTo(-21, 18, -4, 20, -2, 8);
+      c.bezierCurveTo(-1, 2, -8, -2, -12, -22);
+      c.closePath();
+      c.fill();
+      outline(c);
+      // Water drop on the right.
+      c.fillStyle = vGradient(c, -8, 24, [
+        [0, '#bfe8ff'],
+        [1, '#2a8fd6'],
+      ]);
+      c.beginPath();
+      c.moveTo(12, -8);
+      c.bezierCurveTo(14, 0, 24, 6, 22, 14);
+      c.bezierCurveTo(21, 24, 3, 24, 2, 14);
+      c.bezierCurveTo(1, 6, 10, 0, 12, -8);
+      c.closePath();
+      c.fill();
+      outline(c);
+    }),
+  );
+}
+
+// A clipboard with a checked list, for the Staff planning row.
+export function staffPlanIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-savings-staff', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, SAVINGS_COLORS.staff, (c) => {
+      c.fillStyle = '#a0623a';
+      roundRect(c, -17, -22, 34, 46, 5);
+      c.fill();
+      outline(c);
+      c.fillStyle = '#fffaf0';
+      roundRect(c, -13, -16, 26, 36, 3);
+      c.fill();
+      // Clip.
+      c.fillStyle = '#9aa1ab';
+      roundRect(c, -8, -26, 16, 9, 3);
+      c.fill();
+      outline(c, 1.5);
+      // Checked lines.
+      c.strokeStyle = '#3d8a4a';
+      c.lineWidth = 2.5;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const y = -8 + i * 11;
+        c.beginPath();
+        c.moveTo(-9, y);
+        c.lineTo(-7, y + 2.5);
+        c.lineTo(-3, y - 2.5);
+        c.stroke();
+        c.strokeStyle = '#8a8f96';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(9, y);
+        c.stroke();
+        c.strokeStyle = '#3d8a4a';
+        c.lineWidth = 2.5;
+      }
+    }),
+  );
+}

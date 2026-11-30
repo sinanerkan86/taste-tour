@@ -1,5 +1,5 @@
-import type { SectionId } from './config';
-import { SECTION_IDS } from './config';
+import type { SavingsId, SectionId } from './config';
+import { SAVINGS_IDS, SECTION_IDS } from './config';
 import { nextMilestone } from './formulas';
 import {
   canBuyRoofBar,
@@ -10,6 +10,7 @@ import {
   parkingCost,
   roofBarCost,
   safeUpgradeCost,
+  savingsCost,
   sectionBuyPlan,
   terraceBuyPlan,
   terraceCost,
@@ -20,7 +21,7 @@ import { busStopBuyPlan, busStopCost } from './busStop';
 import type { EconomyState } from './state';
 
 // The upgrade rows that can carry a hint in the panel (one per row, sections by their id).
-export type HintRow = SectionId | 'delivery' | 'safe' | 'parking' | 'valet' | 'busStop' | 'terrace' | 'roofBar';
+export type HintRow = SectionId | 'delivery' | 'safe' | 'parking' | 'valet' | 'busStop' | 'terrace' | 'roofBar' | SavingsId;
 
 // Whether the levels the money covers (at least the next one) reach the next milestone.
 function reachesMilestone(state: EconomyState, level: number, plan: BuyPlan): boolean {
@@ -44,6 +45,7 @@ export function upgradeHints(state: EconomyState): Set<HintRow> {
   if (canBuyValet(state) && can(valetCost(state))) hints.add('valet');
   if (state.busStopLevel === 0 ? can(busStopCost(state)) : reachesMilestone(state, state.busStopLevel, busStopBuyPlan(state, 'max'))) hints.add('busStop');
   if (state.terraceLevel === 0 ? can(terraceCost(state)) : reachesMilestone(state, state.terraceLevel, terraceBuyPlan(state, 'max'))) hints.add('terrace');
+  for (const id of SAVINGS_IDS) if (can(savingsCost(state, id))) hints.add(id);
   if (canBuyRoofBar(state) && can(roofBarCost(state))) hints.add('roofBar');
   return hints;
 }

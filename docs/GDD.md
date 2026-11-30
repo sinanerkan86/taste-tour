@@ -315,15 +315,27 @@ Saves from before the collection (save version 1) are paid back once on load: 9 
 
 Later ideas: the head chef of the city cooking in the kitchen; more chefs per city.
 
+## 6i. Running costs and savings (added 2026-12-01)
+
+Wages, electricity, gas and water are modelled as a share of the **gross revenue** (`EXPENSES` in config: 20%, 5%, 4%, 3%, base total 32%). The income formula of the whole game is the **net** income at these base shares, so a new restaurant earns exactly what it did before, the player never goes into the red and nothing has to be paid by hand. Gross revenue (shown on the receipt) is `net / (1 - rate)`.
+
+- **Savings upgrades** (Expand tab, rows 6-8, five tiers each, one tier per tap, cost in the city's cost scale, start over with a franchise; `SAVINGS` in config, `src/core/economy/expenses.ts`):
+  - Energy (electricity 5% -> 1%): LED lighting, smart thermostat, efficient fridges, solar panels, battery storage.
+  - Kitchen utilities (gas 4% -> 1.5%, water 3% -> 1%): efficient burners, water-saving taps, eco dishwasher, heat recovery, greywater system.
+  - Staff planning (wages 20% -> 13%): shift planner, cross-training, staff app, self-order kiosks, loyal team.
+- Each tier lowers its shares in equal steps. With everything bought the rate is 16.5% and `netMultiplier = (1 - rate) / (1 - 0.32)` = 1.23: a solid but not dominant late-run buy. The multiplier sits in `incomeMultiplier`, so live income, offline earnings, time skip, taps, VIP tips, events, buses and the sim all agree.
+- **Receipt:** when the restaurant closes for the night while the game is open, a paper slip slides in under the day chip for 7 s (tap to dismiss; modals cover it): revenue, wages, electricity, gas, water, net profit and, with savings owned, a green "Saved by upgrades" line (`dayReceipt`). The net is the live income earned since the previous closing (taps, ad rewards and daily gifts are not counted).
+- **Balance:** the sim bot buys savings by payback like any other upgrade. Because that is up to +23% income, `CITY.expectedBonusPerCity` went from 0.8 to 0.95. Greedy bot, time to a complete menu, before -> after: Istanbul 29m 1s -> 27m 27s, Rome 16m 35s -> 16m 50s, Paris 18m 22s -> 18m 47s, Cairo 18m 59s -> 19m 46s, Mumbai 18m 55s -> 17m 55s. The bot maxes all three tracks in every city.
+
 ## 7. Economy math
 
 All numbers live in `src/core/economy/config.ts`. Balance is checked with the simulation (`npm run sim`, or `/sim.html` on the dev server for charts).
 
-- **Income/s** = `(soft flow × dine-in specialty bonuses + 0.5 × delivery orders/s × (1 + Quality)) × bill per customer × (1 + 0.1 × stars) × (1 + 0.25 × Secret Spices) × (1 + 0.5 × Famous Chain) × (1 + chef income bonus) × (2 with the Golden Kitchen)`
+- **Income/s** = `(soft flow × dine-in specialty bonuses + 0.5 × delivery orders/s × (1 + Quality)) × bill per customer × (1 + 0.1 × stars) × (1 + 0.25 × Secret Spices) × (1 + 0.5 × Famous Chain) × (1 + chef income bonus) × (2 with the Golden Kitchen) × net multiplier of the savings (1 to 1.23, section 6i)`
 - **Section rate** = `baseRate × level × 1.5^milestones`. **Dish price** = `basePrice × level × 2^milestones`. Milestones: 10, 25, 50, 75, 100, 150, 200, …
 - **Upgrade cost:** `cost(level) = baseCost × r^(level-1)`. Sections have r = 1.20–1.22 and dishes r = 1.25. Each section has its own curve, so the busiest section moves around as the restaurant grows (entrance and waiters early, kitchen and seating later).
 - **Dish unlock costs** are calibrated so that each new dish arrives just as growth from the previous one starts to stall.
-- **Cities:** every dish tier (`DISH_TIERS`) is reused in each city. In the n-th city prices are ×1000ⁿ (bigger numbers feel like progress) and all costs are ×1000ⁿ × (1 + 0.1 × 10n) × (1 + 0.8n), i.e. also scaled by the star bonus and part of the lab/perk bonus a player is expected to bring. Players get ahead of that scale in the first cities (they feel stronger), then cities settle at about 35-40 minutes. Local Suppliers lowers costs on top.
+- **Cities:** every dish tier (`DISH_TIERS`) is reused in each city. In the n-th city prices are ×1000ⁿ (bigger numbers feel like progress) and all costs are ×1000ⁿ × (1 + 0.1 × 10n) × (1 + 0.95n), i.e. also scaled by the star bonus and part of the lab/perk bonus a player is expected to bring. Players get ahead of that scale in the first cities (they feel stronger), then cities settle at about 35-40 minutes. Local Suppliers lowers costs on top.
 - **Prestige reward:** see section 6; +10% income per star.
 - **Offline earnings:** income/s × time away, capped at 2 hours at first. The cap grows with Night Shift research (+1 h per level), Karim (+30 min per level) and the **Night Safe**, the last row of the Restaurant tab: 4 levels of +1 h each, bought with money (costs 2e4, 1e8, 3e10, 5e11 in the city's cost scale, i.e. around dish 2, 3, 5 and 6, so each level competes with the next dish). The Night Safe belongs to the restaurant and starts over with a franchise (`SAFE` in config). Applies both when the game was closed and when it was in the background; absences over 1 minute show a "Welcome back" dialog.
 - **Saving:** every 10 s, after each purchase and when the game goes to the background. Saves are repaired on load (missing sections/dishes get starting values), so adding content later does not break old saves.

@@ -68,6 +68,7 @@ console.table(
     'longest wait': formatDuration(c.longestWait),
     perk: c.perk ?? '-',
     lab: RESEARCH_IDS.map((id) => c.labLevels[id]).join('/'),
+    savings: c.finalSavings.join('/'),
   })),
 );
 

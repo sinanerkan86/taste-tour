@@ -90,6 +90,37 @@ export const DELIVERY = {
   billFraction: 0.5,
 };
 
+// Running costs (GDD 6i): a share of the gross revenue goes to wages, electricity, gas and water.
+// The income formula everywhere in the game is the NET income at the base shares, so the player is
+// never in the red and the pace of a fresh restaurant is unchanged. Savings upgrades (Expand tab) cut
+// the shares, which raises the net income by (1 - rate) / (1 - baseRate).
+export const EXPENSE_IDS = ['wages', 'electricity', 'gas', 'water'] as const;
+export type ExpenseId = (typeof EXPENSE_IDS)[number];
+
+export const EXPENSES: Record<ExpenseId, number> = {
+  wages: 0.2,
+  electricity: 0.05,
+  gas: 0.04,
+  water: 0.03,
+};
+
+export const SAVINGS_IDS = ['energy', 'utilities', 'staff'] as const;
+export type SavingsId = (typeof SAVINGS_IDS)[number];
+
+export interface SavingsConfig {
+  // Expense shares this track lowers, with the share left at the last tier (tiers lower it in equal steps).
+  finalShares: Partial<Record<ExpenseId, number>>;
+  // Cost of each tier in the city's cost scale; the list length is the number of tiers.
+  costs: number[];
+}
+
+// Each track has five tiers, bought one at a time. All three maxed: rate 0.165, net income x1.23.
+export const SAVINGS: Record<SavingsId, SavingsConfig> = {
+  energy: { finalShares: { electricity: 0.01 }, costs: [5e4, 1e7, 5e8, 2e10, 5e11] },
+  utilities: { finalShares: { gas: 0.015, water: 0.01 }, costs: [1e5, 2e7, 1e9, 3e10, 8e11] },
+  staff: { finalShares: { wages: 0.13 }, costs: [2e5, 5e7, 2e9, 6e10, 1.5e12] },
+};
+
 // Parking lot: a second way in. Drivers come on top of the walk-in customers (the entrance's
 // rate is walk-ins + parking) and spend more, so a lot both widens the door and raises the
 // average bill of the dining room (GDD 13).
@@ -223,7 +254,7 @@ export const CITY = {
   // ...and also by the lab and perk bonuses a player is expected to have gathered: costs in the
   // n-th city are multiplied by (1 + expectedBonusPerCity * n). Players ahead of that (more
   // research, better perks) get through faster.
-  expectedBonusPerCity: 0.8,
+  expectedBonusPerCity: 0.95,
   // One global discount on every city's costs. While the game is open the closed hours (15% of the
   // day) earn no dine-in income and the rushes cannot make that up, so costs come down to keep the
   // city times where they were before opening hours (GDD 6h). Tuned with `npm run sim`.

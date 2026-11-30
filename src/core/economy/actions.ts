@@ -1,5 +1,6 @@
-import { ADS, CHEF, DELIVERY, DISH_MAX_LEVEL, DISH_TIERS, PARKING, PERK, ROOF_BAR, SAFE, SECTION_IDS, SECTIONS, TERRACE, VALET, type PerkId, type SectionId } from './config';
+import { ADS, CHEF, DELIVERY, DISH_MAX_LEVEL, DISH_TIERS, PARKING, PERK, ROOF_BAR, SAFE, SAVINGS, SECTION_IDS, SECTIONS, TERRACE, VALET, type PerkId, type SavingsId, type SectionId } from './config';
 import { giveChefCards } from './chefs';
+import { savingsMaxTier } from './expenses';
 import { cityCostScale, levelCost, starsForReputation } from './formulas';
 import {
   costMultiplier,
@@ -222,6 +223,19 @@ export function buySafeLevel(state: EconomyState): boolean {
   const cost = safeUpgradeCost(state);
   if (!Number.isFinite(cost) || !spend(state, cost)) return false;
   state.safeLevel++;
+  return true;
+}
+
+// Next savings tier's cost on a track (energy, utilities, staff); Infinity at the top tier.
+export function savingsCost(state: EconomyState, id: SavingsId): number {
+  const cost = SAVINGS[id].costs[state.savings[id]];
+  return cost === undefined ? Infinity : cost * costScale(state);
+}
+
+export function buySavings(state: EconomyState, id: SavingsId): boolean {
+  if (state.savings[id] >= savingsMaxTier(id)) return false;
+  if (!spend(state, savingsCost(state, id))) return false;
+  state.savings[id]++;
   return true;
 }
 

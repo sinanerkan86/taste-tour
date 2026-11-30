@@ -23,7 +23,8 @@ import {
   parasolTexture,
   roofBackdropTexture,
   roofBannerTexture,
-  roofBarTexture,
+  roofBarBackTexture,
+  roofBarFrontTexture,
   roofBaseTexture,
   roofFenceTexture,
   roofHazeTexture,
@@ -198,8 +199,11 @@ export class Terrace {
   private buildBar(animate: boolean): void {
     const { scene, theme } = this;
     const scale = depthScale(ROOF_BAR_SPOT.y) / ART_RES;
+    // The back (shelves, canopy, bulbs) is drawn behind the bartender and the counter in front of
+    // him, so he stands between them with his upper body above the counter top.
     const parts: Phaser.GameObjects.Image[] = [
-      addArt(scene, ROOF_BAR_SPOT.x, ROOF_BAR_SPOT.y, roofBarTexture(scene, theme), BAR.ox, BAR.oy).setDepth(ROOF_BAR_SPOT.y).setScale(scale),
+      addArt(scene, ROOF_BAR_SPOT.x, ROOF_BAR_SPOT.y, roofBarBackTexture(scene, theme), BAR.ox, BAR.oy).setDepth(BARTENDER_SPOT.y - 1).setScale(scale),
+      addArt(scene, ROOF_BAR_SPOT.x, ROOF_BAR_SPOT.y, roofBarFrontTexture(scene, theme), BAR.ox, BAR.oy).setDepth(ROOF_BAR_SPOT.y).setScale(scale),
     ];
     [-50, 50].forEach((dx) =>
       parts.push(addArt(scene, ROOF_BAR_SPOT.x + dx, ROOF_BAR_SPOT.y + 40, barStoolTexture(scene, theme), 22, 80).setDepth(ROOF_BAR_SPOT.y + 40).setScale(scale)),

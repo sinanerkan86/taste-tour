@@ -787,7 +787,6 @@ export class RestaurantView {
     const indoor = this.tables.length * 2;
     this.seats.forEach((seat, i) => {
       const isOpen = seat.terrace ? i - indoor < terraceOpen : i < open;
-      if (seat.open === isOpen) return;
       seat.open = isOpen;
       seat.chair.setAlpha(isOpen ? 1 : 0.3);
     });

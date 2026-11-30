@@ -70,9 +70,11 @@ export class BusStop {
       .setDepth(y + 1);
     this.shown = '';
     if (animate) {
+      // Each object pops in to its own base scale (art images are drawn at 1/ART_RES).
       [this.shelter, this.board].forEach((o) => {
-        o.setScale(0.6).setAlpha(0);
-        this.scene.tweens.add({ targets: o, scale: 1, alpha: 1, duration: 500, ease: 'Back.easeOut' });
+        const base = o.scaleX;
+        o.setScale(base * 0.6).setAlpha(0);
+        this.scene.tweens.add({ targets: o, scale: base, alpha: 1, duration: 500, ease: 'Back.easeOut' });
       });
     }
   }

@@ -1013,7 +1013,7 @@ export function terraceTableTexture(scene: Phaser.Scene, theme: CityTheme): stri
 // round cushion with a lit top and a visible edge, and a bentwood-style metal back that rises from
 // the far edge as a double hoop with a splat. Origin: the floor under the middle of the seat (32, 80).
 export function terraceChairTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `terrace-chair2-${theme.accent.toString(16)}`, 64, 92, (ctx) => {
+  return paintTexture(scene, `terrace-chair3-${theme.accent.toString(16)}`, 64, 92, (ctx) => {
     ctx.translate(32, 80);
     floorShadow(ctx, 6, 0, 28, 7, 0.38);
     ctx.lineCap = 'round';
@@ -1077,52 +1077,63 @@ export function terraceChairTexture(scene: Phaser.Scene, theme: CityTheme): stri
       ],
       3.6,
     );
-    // Back: a double hoop leaning over the far-left edge (the far upright is a shade darker and
-    // shorter, which gives the back its width), with a splat between the hoops.
-    tube(
-      [
-        [-21, -26],
-        [-25, -52],
-        [-24, -66],
-        [-17, -77],
-        [-9, -76],
-        [-5, -66],
-        [-5, -48],
-        [-8, -27],
-      ],
-      4.8,
-      '#16191c',
-      'rgba(120,128,136,0.45)',
-    );
-    tube(
-      [
-        [-23, -26],
-        [-27, -52],
-        [-26, -68],
-        [-19, -80],
-        [-11, -79],
-        [-7, -68],
-        [-7, -50],
-        [-10, -27],
-      ],
-      4.8,
-    );
-    tube(
-      [
-        [-16, -30],
-        [-17, -52],
-        [-15, -66],
-      ],
-      2.2,
-      '#3a4046',
-      'rgba(200,208,216,0.7)',
-    );
-    ctx.strokeStyle = '#3a4046';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-24, -44);
-    ctx.quadraticCurveTo(-16, -50, -8, -44);
+    // Back: a curved woven panel rising from the far edge of the seat (left), framed by a bent
+    // metal rim, so the chair clearly has a backrest. Seen from above, the panel is a tall band
+    // that bows outward at the top.
+    const back = (dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(-27 + dx, -22 + dy);
+      ctx.bezierCurveTo(-31 + dx, -40 + dy, -31 + dx, -58 + dy, -24 + dx, -74 + dy);
+      ctx.quadraticCurveTo(-14 + dx, -80 + dy, -7 + dx, -72 + dy);
+      ctx.bezierCurveTo(-12 + dx, -58 + dy, -12 + dx, -40 + dy, -8 + dx, -24 + dy);
+      ctx.closePath();
+    };
+    // Soft shadow the back casts on the cushion side.
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    back(5, 3);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -31, -7, [
+      [0, '#e2c78e'],
+      [0.5, '#c39a5a'],
+      [1, '#8a6434'],
+    ]);
+    back(0, 0);
+    ctx.fill();
+    // Weave: diagonal strands clipped to the panel.
+    ctx.save();
+    back(0, 0);
+    ctx.clip();
+    ctx.lineWidth = 1;
+    for (let i = -80; i < 40; i += 5) {
+      ctx.strokeStyle = 'rgba(70,40,10,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(-34, i);
+      ctx.lineTo(-4, i + 30);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,240,200,0.3)';
+      ctx.beginPath();
+      ctx.moveTo(-4, i);
+      ctx.lineTo(-34, i + 30);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Metal rim around the panel with a lit streak.
+    ctx.strokeStyle = '#23272c';
+    ctx.lineWidth = 3;
+    back(0, 0);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(190,200,210,0.6)';
+    ctx.lineWidth = 1;
+    back(-0.8, -0.6);
+    ctx.stroke();
+    // Back posts down to the floor.
+    tube(
+      [
+        [-24, -24],
+        [-26, -4],
+      ],
+      3,
+    );
     // Cushion: shaded underside, a thick edge (lit left, dark right), then the top face with a
     // sheen from the upper left, piping and a button.
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -1365,12 +1376,12 @@ export function terracePlanterTexture(scene: Phaser.Scene, theme: CityTheme): st
 
 export const BAR = { w: 250, h: 230, ox: 125, oy: 214 };
 
-// The roof bar: a counter with a stone top, a shelf of bottles behind it and a string of bulbs
-// under a little canopy. Origin: the middle of the counter's foot line.
-export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `roof-bar-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
+// The roof bar is two pictures with the same size and origin so the bartender can stand between
+// them: the back (shelves with bottles, canopy and bulbs) and the front (the counter).
+// Origin: the middle of the counter's foot line.
+export function roofBarBackTexture(scene: Phaser.Scene, theme: CityTheme): string {
+  return paintTexture(scene, `roof-bar-back-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
     ctx.translate(BAR.ox, BAR.oy);
-    floorShadow(ctx, 6, 0, 112, 12, 0.4);
     // Back shelves with bottles (the bartender stands in front of them).
     ctx.fillStyle = vGradient(ctx, -200, -60, [
       [0, '#3a2a20'],
@@ -1424,6 +1435,26 @@ export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
       ctx.closePath();
       ctx.fill();
     }
+    // Bulbs under the canopy.
+    for (let i = 0; i < 8; i++) {
+      const x = -96 + i * 27;
+      ctx.fillStyle = radial(ctx, x, -166, 0, 22, [
+        [0, rgba(WARM, 0.7)],
+        [1, rgba(WARM, 0)],
+      ]);
+      ctx.fillRect(x - 22, -190, 44, 44);
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath();
+      ctx.arc(x, -170, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+export function roofBarFrontTexture(scene: Phaser.Scene, theme: CityTheme): string {
+  return paintTexture(scene, `roof-bar-front-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
+    ctx.translate(BAR.ox, BAR.oy);
+    floorShadow(ctx, 6, 0, 112, 12, 0.4);
     // Counter body: a paneled front, lit on the left and shaded on the right, standing on a
     // dark kick plate, with a brass foot rail in front.
     ctx.fillStyle = hGradient(ctx, -112, 112, [
@@ -1501,19 +1532,6 @@ export function roofBarTexture(scene: Phaser.Scene, theme: CityTheme): string {
       ctx.closePath();
       ctx.fill();
     });
-    // Bulbs under the canopy.
-    for (let i = 0; i < 8; i++) {
-      const x = -96 + i * 27;
-      ctx.fillStyle = radial(ctx, x, -166, 0, 22, [
-        [0, rgba(WARM, 0.7)],
-        [1, rgba(WARM, 0)],
-      ]);
-      ctx.fillRect(x - 22, -190, 44, 44);
-      ctx.fillStyle = '#fff3c4';
-      ctx.beginPath();
-      ctx.arc(x, -170, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
   });
 }
 

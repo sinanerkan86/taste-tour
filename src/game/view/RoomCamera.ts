@@ -15,11 +15,13 @@ const DRAG_THRESHOLD = 14;
 const FRICTION = 0.994;
 const MIN_FLING_SPEED = 0.02; // world pixels per millisecond
 const PAN_MS = 450;
-// Zoom limits: all the way out shows the whole room width; all the way in is this much closer
+// Zoom limits: all the way out shows the whole width of the world (the plots beside the building); all the way in is this much closer
 // than the opening zoom (and at least MIN_MAX_ZOOM).
 const MAX_ZOOM_OVER_FIT = 1.75;
 const MIN_MAX_ZOOM = 2;
 const WHEEL_ZOOM_STEP = 0.999; // zoom factor per wheel delta unit
+// Horizontal drag (screen pixels) after which the player has found the sideways scroll.
+const SIDEWAYS_DRAG = 90;
 
 // The restaurant is drawn in fixed world coordinates. This camera shows it in the band between
 // the HUD and the panel: one finger drags it around, two fingers pinch to zoom (mouse wheel on
@@ -39,6 +41,11 @@ export class RoomCamera {
   // Screen pixels at the bottom of the band hidden by an open drawer: the view may scroll that
   // much further down, so the bottom of the world can show above the drawer.
   private covered = 0;
+
+  // Screen pixels dragged sideways so far in the current gesture.
+  private sideways = 0;
+  // The player dragged the view sideways (once per scene): the edge cues can go away.
+  onSidewaysDrag: () => void = () => {};
 
   // A press on the room that ended without dragging, in world coordinates.
   onTap: (at: Point, screen: Point) => void = () => {};
@@ -69,7 +76,7 @@ export class RoomCamera {
     const center = this.center;
     this.camera.setViewport(0, top, GAME_WIDTH, height);
     this.fitZoom = Math.max(1, height / FIT_HEIGHT);
-    this.minZoom = 1;
+    this.minZoom = GAME_WIDTH / (WORLD.right - WORLD.left);
     this.maxZoom = Math.max(MIN_MAX_ZOOM, this.fitZoom * MAX_ZOOM_OVER_FIT);
     this.camera.setZoom(Phaser.Math.Clamp(first ? this.fitZoom : this.fitZoom * relative, this.minZoom, this.maxZoom));
     // On short screens the opening view keeps the back wall at the top.
@@ -82,7 +89,10 @@ export class RoomCamera {
     this.camera.panEffect.reset();
     this.velocity = { x: 0, y: 0 };
     this.touches.set(pointer.id, { x: pointer.x, y: pointer.y });
-    if (this.touches.size === 1) this.gesture = { start: { x: pointer.x, y: pointer.y }, moved: false };
+    if (this.touches.size === 1) {
+      this.gesture = { start: { x: pointer.x, y: pointer.y }, moved: false };
+      this.sideways = 0;
+    }
     // A second finger turns the gesture into a pinch, never a tap.
     else if (this.gesture) this.gesture.moved = true;
     this.lastMoveTime = pointer.time;
@@ -107,6 +117,11 @@ export class RoomCamera {
     this.touches.set(pointer.id, current);
     if (!this.gesture.moved && distance(current, this.gesture.start) < DRAG_THRESHOLD) return;
     this.gesture.moved = true;
+    this.sideways += Math.abs(previous.x - current.x);
+    if (this.sideways > SIDEWAYS_DRAG) {
+      this.sideways = -Infinity;
+      this.onSidewaysDrag();
+    }
     const dx = (previous.x - current.x) / this.zoom;
     const dy = (previous.y - current.y) / this.zoom;
     this.scrollBy(dx, dy);
@@ -182,6 +197,12 @@ export class RoomCamera {
     if (Math.abs(clamped.y - center.y) > 1) this.panTo(clamped);
   }
 
+  // Whether there is more world beyond the view's left or right edge.
+  hasMore(side: 'left' | 'right'): boolean {
+    const view = this.view;
+    return side === 'left' ? view.x > WORLD.left + 12 : view.right < WORLD.right - 12;
+  }
+
   // Whether a world position is inside the view, at least `margin` world pixels from its edges.
   shows(point: Point, margin = 0): boolean {
     const view = this.view;
@@ -221,6 +242,11 @@ export class RoomCamera {
     const width = this.camera.width / this.zoom;
     const height = this.camera.height / this.zoom;
     return new Phaser.Geom.Rectangle(x - width / 2, y - height / 2, width, height);
+  }
+
+  // The middle of the view in world coordinates.
+  get worldCenter(): Point {
+    return this.center;
   }
 
   private get center(): Point {

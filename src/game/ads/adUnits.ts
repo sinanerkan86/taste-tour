@@ -21,6 +21,7 @@ const RELEASE_AD_UNITS: Record<AdPlacement, string> = {
   streakSave: '', // Streak saver
   staffHelp: '', // Staff help
   nightCrew: '', // Night crew
+  cateringDouble: '', // Catering double
 };
 
 export function rewardedAdUnit(placement: AdPlacement): string {

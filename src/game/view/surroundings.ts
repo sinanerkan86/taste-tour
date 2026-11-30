@@ -1,150 +1,373 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config';
-import { FRONT, LOT, ROOF } from './layout';
-import { ART_RES, type Ctx, addArt, css, ellipse, hGradient, paintTexture, rgba, seeded, vGradient } from './paint';
+import { t } from '../../i18n';
+import { FONT, GAME_WIDTH } from '../config';
+import { EDGE, FRONT, HUB, HUB_PASS, LOT, PAINTED, PIER, ROOF, WORLD } from './layout';
+import { ART_RES, shade, type Ctx, addArt, css, ellipse, hGradient, paintTexture, rgba, roundRect, seeded, vGradient } from './paint';
+import { BAKERY, FACE_BOTTOM, HOUSE_HEIGHT, HOUSE_TOP, PLOT_BOTTOM, PLOT_TOP, PLOT_WIDTH, ROOFLINE_HEIGHT, SALE_BOARD, paintBakery, paintBakeryRoof, paintPlot, paintRoofline, paintWheat } from './plotArt';
 import { FACADE_TEXTURE_TOP, streetKey } from './street';
 import type { StreetTheme } from './streetThemes';
-import { BACKDROP_BOTTOM, BASE_TOP, SLAB_DROP, roofBackdropTexture, roofBaseTexture, roofHazeTexture } from './terraceArt';
+import { BACKDROP_BOTTOM, SLAB_DROP, roofBackdropTexture, roofHazeTexture } from './terraceArt';
 import type { CityTheme } from './themes';
-import { CLOSED_TOP, lotClosedTexture, lotGroundTexture, lotWallTexture, WALL_TOP } from './lot';
 
-// What the camera shows beside the building when it is zoomed out. The building is a box cut open at
-// the front: its two outer walls show as thick cut sections (the piers), and next to them stand
-// the neighbouring houses of the street, so there is no empty void. The pavement, the road and the
-// lot simply continue by mirroring their own textures.
+// What the world shows beside the building. The building is a box cut open at the front: its two outer
+// walls show as thick cut sections (the piers). Beyond them stand the two plots of the block: on the
+// left a neighbour (a bakery for now), on the right a plot for sale behind a construction fence until
+// the courier hub is built (see CourierHub). Past the plots stand more houses, fading into the dark.
+// The sky, the skyline and the roof line continue as flipped copies of their own textures; the
+// pavement, road and lot are painted across the full width (see street.ts and lot.ts).
 
-// Width of the strip drawn left and right of the world.
-export const SURROUND = 420;
-// Thickness of the building's outer walls, seen as the cut face at the front.
-const PIER = 48;
-// The pier's top: a low parapet at the terrace's front edge.
-const PIER_TOP = ROOF.deckBottom - 96;
-const FACE_BOTTOM = FRONT.faceBottom + 6;
-// Neighbouring houses reach down from the slab line to the pavement.
-const HOUSE_TOP = ROOF.edgeBottom + SLAB_DROP;
+// The pier's top: the walls of the roof terrace run up to its back parapet.
+const PIER_TOP = ROOF.parapetTop;
 const FOG = '24,14,8';
 
 type Side = 'left' | 'right';
 
-// Draws a band of an existing texture, mirrored at the world's edge, so patterns run on seamlessly.
-// srcTop is the world y of the source texture's top; the band is world y0..y1.
-function mirror(ctx: Ctx, scene: Phaser.Scene, srcKey: string, srcTop: number, side: Side, y0: number, y1: number, destTop: number): void {
-  const source = scene.textures.get(srcKey).getSourceImage() as HTMLCanvasElement;
-  ctx.save();
-  ctx.translate(SURROUND, 0);
-  ctx.scale(-1, 1);
-  const sx = side === 'left' ? 0 : (GAME_WIDTH - SURROUND) * ART_RES;
-  ctx.drawImage(source, sx, (y0 - srcTop) * ART_RES, SURROUND * ART_RES, (y1 - y0) * ART_RES, 0, y0 - destTop, SURROUND, y1 - y0);
-  ctx.restore();
-}
-
 // Darkens the outer end of a strip into the background so it does not end in a hard edge.
-function fade(ctx: Ctx, side: Side, top: number, bottom: number): void {
-  const inner = side === 'left' ? SURROUND : 0;
-  const outer = side === 'left' ? 0 : SURROUND;
-  const from = inner + (outer - inner) * 0.65;
+function fade(ctx: Ctx, width: number, side: Side, top: number, bottom: number): void {
+  const inner = side === 'left' ? width : 0;
+  const outer = side === 'left' ? 0 : width;
+  const from = inner + (outer - inner) * 0.55;
   ctx.fillStyle = hGradient(ctx, from, outer, [
     [0, `rgba(${FOG},0)`],
     [1, `rgba(${FOG},0.9)`],
   ]);
-  ctx.fillRect(0, top, SURROUND, bottom - top);
+  ctx.fillRect(0, top, width, bottom - top);
 }
 
 export interface Surroundings {
-  // The lot's margin follows the lot: a gravel plot behind a fence until it is bought.
-  setLotClosed: (closed: boolean, animate: boolean) => void;
+  // The right plot is for sale behind a fence until the courier hub is bought.
+  setHubClosed: (closed: boolean, animate: boolean) => void;
 }
 
-export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: StreetTheme, direction: 1 | -1): Surroundings {
+export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: StreetTheme): Surroundings {
   const key = `surround-${streetKey(street)}-${theme.sky.toString(16)}-${theme.wall.toString(16)}`;
-  const sky = roofBackdropTexture(scene, theme);
-  const haze = roofHazeTexture(scene, theme);
-  const base = roofBaseTexture(scene, theme);
-  const ground = `${streetKey(street)}-ground`;
-  const lotGround = lotGroundTexture(scene, direction);
-  const lotWall = lotWallTexture(scene, street);
-  const facade = `${streetKey(street)}-facade`;
-  const lotClosed = lotClosedTexture(scene);
-  const closedImages: Phaser.GameObjects.Image[] = [];
-  const skyBottom = HOUSE_TOP + 60;
-  const lotBottom = LOT.bottom;
-  const groundTop = FRONT.capTop - 6;
+  // Sky, haze and the far skyline: flipped copies of the terrace's own backdrop run on beside it, and a
+  // city of nearer buildings fills the sky down to the plots' roofs (no empty roof slab beside the building).
+  const tiles: [string, number, number][] = [
+    [roofBackdropTexture(scene, theme), ROOF.top, -1001.3],
+    [roofHazeTexture(scene, theme), ROOF.parapetTop - 150, -1001.2],
+  ];
+  [-1, 1].forEach((k) => {
+    tiles.forEach(([texture, y, depth]) => addArt(scene, k * GAME_WIDTH, y, texture, 0, 0).setFlipX(true).setDepth(depth));
+    addArt(scene, k * GAME_WIDTH, BACKDROP_BOTTOM, paintTexture(scene, `${key}-city-${k}`, GAME_WIDTH, SKYLINE_BOTTOM - BACKDROP_BOTTOM, (ctx) => paintCity(ctx, theme, k)), 0, 0).setDepth(-1001.1);
+  });
 
-  (['left', 'right'] as Side[]).forEach((side) => {
-    const x = side === 'left' ? -SURROUND : GAME_WIDTH;
-    // Neighbouring houses, farthest back.
-    addArt(scene, x, HOUSE_TOP, paintTexture(scene, `${key}-houses-${side}`, SURROUND, FACE_BOTTOM - HOUSE_TOP, (ctx) => paintHouses(ctx, theme, street, side)), 0, 0).setDepth(
-      -1002,
-    );
-    // Sky, haze and the roof line (the roof deck, parapet and slab continue as the neighbours' roofs).
+  // Further houses past each plot.
+  const houses = (side: Side, x0: number, x1: number) =>
+    addArt(scene, x0, HOUSE_TOP, paintTexture(scene, `${key}-houses-${side}`, x1 - x0, HOUSE_HEIGHT, (ctx) => paintHouses(ctx, theme, street, x1 - x0, side)), 0, 0).setDepth(-1000.5);
+  houses('left', PAINTED.left, BAKERY.left);
+  houses('right', WORLD.right, PAINTED.right);
+  // Their roofs: flat roofs with parapets, air conditioners and chimneys (also over the plot for sale, which is
+  // the side wall of the house behind it, see paintPlot).
+  const roofline = (name: string, x0: number, x1: number, seed: number) =>
+    addArt(scene, x0, HOUSE_TOP - ROOFLINE_HEIGHT, paintTexture(scene, `${key}-roof-${name}`, x1 - x0, ROOFLINE_HEIGHT, (ctx) => {
+      ctx.translate(0, -(HOUSE_TOP - ROOFLINE_HEIGHT));
+      paintRoofline(ctx, 0, x1 - x0, seed);
+      fadeRoof(ctx, x1 - x0, name === 'left' ? 'left' : 'right');
+    }), 0, 0).setDepth(-1000.4);
+  roofline('left', PAINTED.left, BAKERY.left, 31);
+  roofline('right', WORLD.right, PAINTED.right, 47);
+  addArt(scene, BAKERY.left, HOUSE_TOP - ROOFLINE_HEIGHT - 20, paintTexture(scene, `${key}-bakery-roof`, BAKERY.width, ROOFLINE_HEIGHT + 20, (ctx) => {
+    ctx.translate(0, 20);
+    paintBakeryRoof(ctx);
+  }), 0, 0).setDepth(-999.9);
+
+  // The bakery next door, and what stands in front of it on the pavement.
+  addArt(scene, BAKERY.left, HOUSE_TOP, paintTexture(scene, `${key}-bakery`, BAKERY.width, HOUSE_HEIGHT, (ctx) => paintBakery(ctx, street)), 0, 0).setDepth(-1000);
+  addArt(scene, BAKERY.left + 14, FACE_BOTTOM + 32, paintTexture(scene, 'bakery-pots', 120, 120, paintPots), 0, 110).setDepth(FACE_BOTTOM + 32);
+  addArt(scene, BAKERY.left + 296, FACE_BOTTOM + 52, paintTexture(scene, 'bakery-board', 90, 140, paintChalkboard), 45, 134).setDepth(FACE_BOTTOM + 52);
+  addArt(scene, BAKERY.left + 410, FACE_BOTTOM + 28, paintTexture(scene, 'bakery-bike', 170, 110, paintBike), 85, 100).setDepth(FACE_BOTTOM + 28);
+
+  // The plot for sale.
+  const hubClosed: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[] = [];
+  hubClosed.push(addArt(scene, HUB.plotLeft, PLOT_TOP, paintTexture(scene, `${key}-plot`, PLOT_WIDTH, PLOT_BOTTOM - PLOT_TOP, paintPlot), 0, 0).setDepth(-999));
+  const boardWidth = SALE_BOARD.width + 40;
+  const boardKey = paintTexture(scene, 'plot-board', boardWidth, SALE_BOARD.height + 120, paintSaleBoard);
+  hubClosed.push(addArt(scene, SALE_BOARD.x, SALE_BOARD.base, boardKey, boardWidth / 2, SALE_BOARD.height + 112).setDepth(SALE_BOARD.base));
+  const boardTop = SALE_BOARD.base - SALE_BOARD.height - 112;
+  const label = (y: number, text: string, size: number, color: string, stroke: string, thickness: number) =>
+    scene.add
+      .text(SALE_BOARD.x, boardTop + y, text, { fontFamily: FONT, fontSize: `${size}px`, color, stroke, strokeThickness: thickness, fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setDepth(SALE_BOARD.base + 1);
+  const title = label(58, t('hub.forSale'), 58, '#fff3d6', '#0b2a2a', 8);
+  const ribbon = label(SALE_BOARD.height - 116 + 25 + 0, t('hub.comingSoon'), 34, '#3a2208', '#ffe9a8', 0);
+  const hint = label(SALE_BOARD.height - 30, t('hub.courierHub'), 28, '#ffd98a', '#0b2a2a', 5);
+  hubClosed.push(title, ribbon, hint);
+  // The ribbon breathes gently, so the plot invites a tap.
+  scene.tweens.add({ targets: ribbon, scale: { from: 1, to: 1.07 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+  // Strips of fog at the world's far ends.
+  const fogHeight = LOT.bottom - ROOF.top;
+  [PAINTED.left, WORLD.right].forEach((x, i) =>
     addArt(
       scene,
       x,
       ROOF.top,
-      paintTexture(scene, `${key}-sky-${side}`, SURROUND, skyBottom - ROOF.top, (ctx) => {
-        mirror(ctx, scene, sky, ROOF.top, side, ROOF.top, BACKDROP_BOTTOM, ROOF.top);
-        mirror(ctx, scene, haze, ROOF.parapetTop - 150, side, ROOF.parapetTop - 150, ROOF.parapetTop + 50, ROOF.top);
-        mirror(ctx, scene, base, BASE_TOP, side, BASE_TOP, skyBottom, ROOF.top);
-        fade(ctx, side, ROOF.top, skyBottom);
+      paintTexture(scene, `${key}-fog-${i}`, EDGE, fogHeight, (ctx) => {
+        ctx.fillStyle = hGradient(
+          ctx,
+          0,
+          EDGE,
+          i === 0
+            ? [
+                [0, `rgba(${FOG},1)`],
+                [1, `rgba(${FOG},0)`],
+              ]
+            : [
+                [0, `rgba(${FOG},0)`],
+                [1, `rgba(${FOG},1)`],
+              ],
+        );
+        ctx.fillRect(0, 0, EDGE, fogHeight);
       }),
       0,
       0,
-    ).setDepth(-1001);
-    // Pavement, road and lot.
+    ).setDepth(5900),
+  );
+
+  // The building's own outer walls, cut open at the front. The right one gets a pass-through for the
+  // couriers once the hub stands.
+  const facade = `${streetKey(street)}-facade`;
+  const pier = (side: Side, passThrough: boolean) =>
     addArt(
       scene,
-      x,
-      groundTop,
-      paintTexture(scene, `${key}-ground-${side}`, SURROUND, lotBottom - groundTop, (ctx) => {
-        mirror(ctx, scene, ground, groundTop, side, groundTop, LOT.top, groundTop);
-        mirror(ctx, scene, lotGround, LOT.top, side, LOT.top, lotBottom, groundTop);
-        fade(ctx, side, 0, lotBottom - groundTop);
-      }),
+      side === 'left' ? -PIER : GAME_WIDTH,
+      PIER_TOP,
+      paintTexture(scene, `${key}-pier-${side}${passThrough ? '-hub' : ''}`, PIER, FACE_BOTTOM - PIER_TOP, (ctx) => paintPier(ctx, scene, theme, side, facade, passThrough)),
       0,
       0,
-    ).setDepth(-996);
-    // The hedge and low wall along the lot's front stand above the gravel of a lot not yet bought.
-    addArt(
-      scene,
-      x,
-      WALL_TOP - 40,
-      paintTexture(scene, `${key}-wall-${side}`, SURROUND, lotBottom - WALL_TOP + 40, (ctx) => {
-        mirror(ctx, scene, lotWall, WALL_TOP - 40, side, WALL_TOP - 40, lotBottom, WALL_TOP - 40);
-        fade(ctx, side, 0, lotBottom - WALL_TOP + 40);
-      }),
-      0,
-      0,
-    ).setDepth(WALL_TOP + 10);
-    const closedBottom = WALL_TOP + 24;
-    closedImages.push(
-      addArt(
-        scene,
-        x,
-        CLOSED_TOP,
-        paintTexture(scene, `${key}-closed-${side}`, SURROUND, closedBottom - CLOSED_TOP, (ctx) => {
-          mirror(ctx, scene, lotClosed, CLOSED_TOP, side, CLOSED_TOP, closedBottom, CLOSED_TOP);
-          fade(ctx, side, 0, closedBottom - CLOSED_TOP);
-        }),
-        0,
-        0,
-      )
-        .setDepth(LOT.top + 14)
-        .setVisible(false),
-    );
-    // The building's own outer wall, cut open at the front.
-    const px = side === 'left' ? -PIER : GAME_WIDTH;
-    addArt(scene, px, PIER_TOP, paintTexture(scene, `${key}-pier-${side}`, PIER, FACE_BOTTOM - PIER_TOP, (ctx) => paintPier(ctx, scene, theme, side, facade)), 0, 0).setDepth(-999.5);
-  });
+    ).setDepth(-999.5);
+  pier('left', false);
+  const pierClosed = pier('right', false);
+  const pierOpen = pier('right', true).setVisible(false);
 
   return {
-    setLotClosed: (closed, animate) =>
-      closedImages.forEach((image) => {
-        scene.tweens.killTweensOf(image);
-        if (closed) image.setVisible(true).setAlpha(1);
-        else if (animate && image.visible) scene.tweens.add({ targets: image, alpha: 0, duration: 700, onComplete: () => image.setVisible(false) });
-        else image.setVisible(false);
-      }),
+    setHubClosed: (closed, animate) => {
+      pierClosed.setVisible(closed);
+      pierOpen.setVisible(!closed);
+      hubClosed.forEach((item) => {
+        scene.tweens.killTweensOf(item);
+        if (closed) item.setVisible(true).setAlpha(1);
+        else if (animate && item.visible) scene.tweens.add({ targets: item, alpha: 0, duration: 700, onComplete: () => item.setVisible(false) });
+        else item.setVisible(false);
+      });
+    },
   };
+}
+
+// --- Things on the pavement in front of the bakery -----------------------------------------
+
+// Two terracotta pots with herbs and a lavender tub. Origin: bottom left.
+function paintPots(ctx: Ctx): void {
+  const random = seeded(12);
+  [
+    [34, 100, 26],
+    [88, 104, 20],
+  ].forEach(([x, y, r]) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ellipse(ctx, x + 4, y + 2, r + 6, 6);
+    ctx.fill();
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = random() < 0.5 ? '#4f8a3c' : '#78ab50';
+      ellipse(ctx, x + (random() - 0.5) * r * 1.8, y - 36 - random() * 34, 6, 4);
+      ctx.fill();
+    }
+    ctx.fillStyle = vGradient(ctx, y - 36, y, [
+      [0, css(0xb9583a, 0.2)],
+      [1, css(0xb9583a, -0.35)],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - 36);
+    ctx.lineTo(x + r, y - 36);
+    ctx.lineTo(x + r * 0.7, y);
+    ctx.lineTo(x - r * 0.7, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillRect(x - r, y - 38, r * 2, 4);
+  });
+  const x = 62;
+  const y = 90;
+  for (let i = 0; i < 9; i++) {
+    ctx.strokeStyle = '#6a8a46';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 10 + i * 2.5, y - 20);
+    ctx.lineTo(x - 14 + i * 3.5, y - 60 - random() * 12);
+    ctx.stroke();
+    ctx.fillStyle = '#9b7ad0';
+    ellipse(ctx, x - 14 + i * 3.5, y - 62 - random() * 8, 2.6, 5);
+    ctx.fill();
+  }
+}
+
+// An A-frame chalkboard menu. Origin: the foot at (45, 134).
+function paintChalkboard(ctx: Ctx): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ellipse(ctx, 48, 134, 38, 6);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, 0, 130, [
+    [0, '#8a5a34'],
+    [1, '#5a3a22'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(12, 130);
+  ctx.lineTo(20, 8);
+  ctx.lineTo(70, 8);
+  ctx.lineTo(78, 130);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#26332f';
+  ctx.beginPath();
+  ctx.moveTo(19, 120);
+  ctx.lineTo(26, 16);
+  ctx.lineTo(64, 16);
+  ctx.lineTo(71, 120);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  paintWheat(ctx, 45, 52, 0.9, 'rgba(255,240,200,0.9)');
+  [76, 88, 100].forEach((y, i) => {
+    ctx.beginPath();
+    ctx.moveTo(30 + i, y);
+    ctx.lineTo(60 - i * 3, y);
+    ctx.stroke();
+  });
+}
+
+// A bicycle with a bread basket. Origin: the ground between the wheels (85, 100).
+function paintBike(ctx: Ctx): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ellipse(ctx, 88, 100, 70, 7);
+  ctx.fill();
+  [
+    [34, 70],
+    [140, 70],
+  ].forEach(([x, y]) => {
+    ctx.strokeStyle = '#1f2326';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(180,190,195,0.5)';
+    ctx.lineWidth = 1;
+    for (let a = 0; a < 6; a++) {
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * 28, y + Math.sin(a) * 28);
+      ctx.lineTo(x - Math.cos(a) * 28, y - Math.sin(a) * 28);
+      ctx.stroke();
+    }
+  });
+  ctx.strokeStyle = '#2f9a86';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(34, 70);
+  ctx.lineTo(70, 36);
+  ctx.lineTo(120, 36);
+  ctx.lineTo(140, 70);
+  ctx.moveTo(70, 36);
+  ctx.lineTo(86, 70);
+  ctx.lineTo(34, 70);
+  ctx.moveTo(120, 36);
+  ctx.lineTo(112, 14);
+  ctx.moveTo(100, 14);
+  ctx.lineTo(126, 14);
+  ctx.stroke();
+  ctx.fillStyle = '#3a2a20';
+  roundRect(ctx, 56, 28, 28, 8, 4);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, 4, 26, [
+    [0, '#c79a5a'],
+    [1, '#7a5530'],
+  ]);
+  roundRect(ctx, 130, 10, 32, 22, 5);
+  ctx.fill();
+  ctx.fillStyle = '#e0a458';
+  [0, 1, 2].forEach((i) => {
+    ctx.save();
+    ctx.translate(138 + i * 9, 12);
+    ctx.rotate(-0.25 + i * 0.12);
+    roundRect(ctx, -3, -22, 7, 26, 3);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// The "for sale" board on two posts. Origin: bottom centre (the posts' foot). The texts are added on
+// top as real text, so they follow the language.
+function paintSaleBoard(ctx: Ctx): void {
+  const w = SALE_BOARD.width;
+  const h = SALE_BOARD.height;
+  const ox = 20;
+  const foot = h + 112;
+  const top = foot - 112 - h;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ellipse(ctx, ox + w / 2 + 6, foot + 2, w * 0.5, 12);
+  ctx.fill();
+  // Posts.
+  [ox + 60, ox + w - 60].forEach((px) => {
+    ctx.fillStyle = hGradient(ctx, px - 8, px + 8, [
+      [0, '#9a7040'],
+      [1, '#5e4122'],
+    ]);
+    ctx.fillRect(px - 8, foot - 150, 16, 150);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(px - 8, foot - 150, 2, 150);
+  });
+  // Board: dark teal body, gold border, a lit top and a gold ribbon.
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  roundRect(ctx, ox + 6, top + 8, w, h, 16);
+  ctx.fill();
+  ctx.fillStyle = vGradient(ctx, top, top + h, [
+    [0, '#2c7c76'],
+    [1, '#143c3c'],
+  ]);
+  roundRect(ctx, ox, top, w, h, 16);
+  ctx.fill();
+  ctx.strokeStyle = vGradient(ctx, top, top + h, [
+    [0, '#ffe08a'],
+    [1, '#b8862a'],
+  ]);
+  ctx.lineWidth = 6;
+  roundRect(ctx, ox + 8, top + 8, w - 16, h - 16, 10);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  roundRect(ctx, ox + 14, top + 12, w - 28, 28, 8);
+  ctx.fill();
+  // The ribbon behind "coming soon".
+  const ribbonTop = top + h - 116;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(ox + 4, ribbonTop + 6, w - 8, 50);
+  ctx.fillStyle = vGradient(ctx, ribbonTop, ribbonTop + 50, [
+    [0, '#ffd45a'],
+    [1, '#e8a31e'],
+  ]);
+  ctx.fillRect(ox - 8, ribbonTop, w + 16, 50);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(ox - 8, ribbonTop, w + 16, 2);
+  ctx.fillStyle = '#a8680c';
+  [ox - 8, ox + w - 4].forEach((x) => {
+    ctx.beginPath();
+    ctx.moveTo(x, ribbonTop + 50);
+    ctx.lineTo(x + 12, ribbonTop + 50);
+    ctx.lineTo(x + 12, ribbonTop + 62);
+    ctx.closePath();
+    ctx.fill();
+  });
+  // Screws in the corners.
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  [
+    [ox + 22, top + 22],
+    [ox + w - 22, top + 22],
+    [ox + 22, top + h - 22],
+    [ox + w - 22, top + h - 22],
+  ].forEach(([x, y]) => {
+    ellipse(ctx, x, y, 3, 3);
+    ctx.fill();
+  });
 }
 
 // --- Neighbouring houses -----------------------------------------------------------------
@@ -152,12 +375,12 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
 // A plaster front with tall shuttered windows, a cornice and a shop on the ground floor. Local
 // coordinates: x from 0 at the far end of the strip, y from HOUSE_TOP. The inner end (next to the
 // building's wall) is at SURROUND - PIER for the left side; the right side is painted mirrored.
-function paintHouses(ctx: Ctx, theme: CityTheme, street: StreetTheme, side: Side): void {
-  const width = SURROUND - PIER;
+function paintHouses(ctx: Ctx, theme: CityTheme, street: StreetTheme, strip: number, side: Side): void {
+  const width = strip;
   const height = FACE_BOTTOM - HOUSE_TOP;
   ctx.save();
   if (side === 'right') {
-    ctx.translate(SURROUND, 0);
+    ctx.translate(strip, 0);
     ctx.scale(-1, 1);
   }
   const random = seeded(theme.wall + 31);
@@ -230,7 +453,7 @@ function paintHouses(ctx: Ctx, theme: CityTheme, street: StreetTheme, side: Side
   ]);
   ctx.fillRect(width - 46, 0, 46, height);
   ctx.restore();
-  fade(ctx, side, 0, height);
+  fade(ctx, strip, side, 0, height);
 }
 
 function paintWindow(ctx: Ctx, cx: number, top: number, w: number, h: number, wall: number, random: () => number): void {
@@ -285,7 +508,7 @@ function paintWindow(ctx: Ctx, cx: number, top: number, w: number, h: number, wa
 // the floor slabs running through it, a coping on top, and below the cut the front wall's end.
 // Local coordinates: x from the wall's outer face for the left side (mirrored for the right), y
 // from PIER_TOP.
-function paintPier(ctx: Ctx, scene: Phaser.Scene, theme: CityTheme, side: Side, facadeKey: string): void {
+function paintPier(ctx: Ctx, scene: Phaser.Scene, theme: CityTheme, side: Side, facadeKey: string, passThrough: boolean): void {
   const random = seeded(theme.wall + 77);
   ctx.save();
   // Light comes from the top left: the left wall's outer face catches it, the right one is shaded.
@@ -346,6 +569,7 @@ function paintPier(ctx: Ctx, scene: Phaser.Scene, theme: CityTheme, side: Side, 
     [1, 'rgba(10,5,0,0)'],
   ]);
   ctx.fillRect(PIER - 8, 0, 22, cutBottom);
+  if (passThrough) paintPassThrough(ctx, PIER_TOP);
   // Coping: the wall's top face, lit, with a front lip.
   ctx.fillStyle = vGradient(ctx, 0, 12, [
     [0, '#f6f1e8'],
@@ -369,4 +593,105 @@ function paintPier(ctx: Ctx, scene: Phaser.Scene, theme: CityTheme, side: Side, 
   ctx.scale(-1, 1);
   ctx.drawImage(source, side === 'left' ? 0 : (GAME_WIDTH - PIER) * ART_RES, y0 * ART_RES, PIER * ART_RES, h0 * ART_RES, 0, cutBottom, PIER, h0);
   ctx.restore();
+}
+
+// A doorway cut through the wall for the couriers: the concrete is cleared and a stone threshold runs
+// from the kitchen's side to the hub, between two jambs. Drawn in the pier's own (possibly mirrored) space.
+function paintPassThrough(ctx: Ctx, pierTop: number): void {
+  const y0 = HUB_PASS.y0 - pierTop;
+  const y1 = HUB_PASS.y1 - pierTop;
+  ctx.clearRect(-4, y0, PIER + 20, y1 - y0);
+  ctx.fillStyle = vGradient(ctx, y0, y1, [
+    [0, '#b9b2a4'],
+    [1, '#d2ccbd'],
+  ]);
+  ctx.fillRect(0, y0, PIER, y1 - y0);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let x = 12; x < PIER; x += 16) ctx.fillRect(x, y0, 1.6, y1 - y0);
+  // Jambs: the cut faces of the wall above and below the opening, lit above and shaded below.
+  ctx.fillStyle = vGradient(ctx, y0 - 6, y0 + 8, [
+    [0, '#a7a194'],
+    [1, '#5f5a50'],
+  ]);
+  ctx.fillRect(0, y0 - 6, PIER, 14);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, y0 - 6, PIER, 1.5);
+  ctx.fillStyle = vGradient(ctx, y1 - 4, y1 + 8, [
+    [0, '#d8d2c4'],
+    [1, '#7c776c'],
+  ]);
+  ctx.fillRect(0, y1 - 4, PIER, 12);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(0, y1 + 8, PIER, 3);
+  // A brushed-steel threshold strip across the middle.
+  ctx.fillStyle = vGradient(ctx, 0, 1, [[0, '#8a949a'], [1, '#8a949a']]);
+  ctx.fillRect(PIER / 2 - 3, y0 + 8, 6, y1 - y0 - 12);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(PIER / 2 - 3, y0 + 8, 1.4, y1 - y0 - 12);
+}
+
+// The far edge of a roof strip fades into the dark like the houses below it.
+function fadeRoof(ctx: Ctx, width: number, side: Side): void {
+  const from = side === 'left' ? width * 0.45 : width * 0.55;
+  const to = side === 'left' ? 0 : width;
+  ctx.fillStyle = hGradient(ctx, from, to, [
+    [0, `rgba(${FOG},0)`],
+    [1, `rgba(${FOG},0.9)`],
+  ]);
+  ctx.fillRect(0, HOUSE_TOP - ROOFLINE_HEIGHT, width, ROOFLINE_HEIGHT);
+}
+
+// --- The city behind the plots -------------------------------------------------------------
+
+// The skyline's buildings stand on this line, just behind the roofs of the plots.
+const SKYLINE_BOTTOM = HOUSE_TOP;
+
+// Sky continuing from the terrace's backdrop (same colours at its lower edge) with two rows of hazy buildings,
+// a far one and a nearer one with lit windows, standing behind the roofs. y from BACKDROP_BOTTOM to SKYLINE_BOTTOM.
+function paintCity(ctx: Ctx, theme: CityTheme, side: number): void {
+  const height = SKYLINE_BOTTOM - BACKDROP_BOTTOM;
+  const random = seeded(theme.wall + 131 + side * 17);
+  // The backdrop's lower edge is its gradient end under a veil of haze: the same blend here, so there is no seam.
+  const channel = (a: number, b: number, shift: number) => Math.round((((a >> shift) & 255) * 0.45) + (((b >> shift) & 255) * 0.55));
+  const lit = shade(theme.sky, 0.55);
+  const seam = (channel(lit, theme.sky, 16) << 16) | (channel(lit, theme.sky, 8) << 8) | channel(lit, theme.sky, 0);
+  ctx.fillStyle = vGradient(ctx, 0, height, [
+    [0, rgba(seam, 1)],
+    [1, css(seam, 0.12)],
+  ]);
+  ctx.fillRect(0, 0, GAME_WIDTH, height);
+  const rows = [
+    { color: css(theme.sky, 0.28, 0.9), min: 60, max: 230, window: 'rgba(255,255,255,0.14)', gap: 4 },
+    { color: css(theme.tileA, -0.3, 0.96), min: 40, max: 150, window: 'rgba(255,217,140,0.7)', gap: 10 },
+  ];
+  rows.forEach((row, r) => {
+    for (let x = -10; x < GAME_WIDTH; ) {
+      const w = 54 + random() * 80;
+      const h = row.min + random() * (row.max - row.min);
+      const top = height - 30 - h + (r === 0 ? 0 : 20);
+      ctx.fillStyle = vGradient(ctx, top, height, [
+        [0, row.color],
+        [1, css(theme.sky, 0.45, 0.95)],
+      ]);
+      ctx.fillRect(x, top, w, height - top);
+      if (random() < 0.4) {
+        ctx.fillRect(x + w / 2 - 1.5, top - 24, 3, 26);
+      } else if (random() < 0.3) {
+        ctx.beginPath();
+        ctx.arc(x + w / 2, top, w * 0.32, Math.PI, 0);
+        ctx.fill();
+      }
+      ctx.fillStyle = row.window;
+      for (let wy = top + 12; wy < height - 40; wy += 17) {
+        for (let wx = x + 8; wx < x + w - 10; wx += 14) if (random() < 0.5) ctx.fillRect(wx, wy, 5, 8);
+      }
+      x += w + random() * row.gap;
+    }
+  });
+  // Haze at the foot, so the roofs stand in front of it.
+  ctx.fillStyle = vGradient(ctx, height - 90, height, [
+    [0, rgba(theme.sky, 0)],
+    [1, rgba(theme.sky, 0.5)],
+  ]);
+  ctx.fillRect(0, height - 90, GAME_WIDTH, 90);
 }

@@ -101,6 +101,8 @@ export function parseSave(json: string): SaveData | null {
     // Valet service needs a lot.
     valet: saved.valet === true && finiteOr(saved.parkingLevel, 0) >= 1,
     busStopLevel: Math.max(0, Math.floor(finiteOr(saved.busStopLevel, 0))),
+    // The hub needs delivery to be open.
+    hubLevel: finiteOr(saved.deliveryLevel, 0) >= 1 ? Math.max(0, Math.floor(finiteOr(saved.hubLevel, 0))) : 0,
     // Where the restaurant's day stands (older saves start in the morning).
     dayTime: Math.max(0, finiteOr(saved.dayTime, 0)) % dayLength(),
     // Night cleaning (older saves start clean).

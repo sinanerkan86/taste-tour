@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { FONT, GAME_WIDTH } from '../config';
 import { ICON_COLORS, SIZE as ICON_SIZE, paintForeground } from '../../../tools/icon/paint';
-import { CROSSWALK, DOOR_WIDTH, DOOR_X, DRIVEWAYS, FRONT, STREET } from './layout';
-import { type Ctx, addArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
+import { CROSSWALK, DOOR_WIDTH, DOOR_X, DRIVEWAYS, FRONT, PAINTED, STREET } from './layout';
+import { type Ctx, addArt, addWideArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
 import type { StreetTheme } from './streetThemes';
 
 // The front of the restaurant and the street, painted like the room (2D canvas into textures):
@@ -13,6 +13,10 @@ import type { StreetTheme } from './streetThemes';
 // - street furniture (lamps, a tree, a planter, a bin, bollards), each sorted by where it stands.
 
 const GROUND_TOP = FRONT.capTop - 6;
+// The ground (pavement, road, far pavement) runs across the whole world, wider than the building.
+const X0 = PAINTED.left;
+const X1 = PAINTED.right;
+const WORLD_W = X1 - X0;
 const FACADE_TOP = FRONT.capTop - 46;
 const DOOR_LEFT = DOOR_X - DOOR_WIDTH / 2;
 const DOOR_RIGHT = DOOR_X + DOOR_WIDTH / 2;
@@ -23,7 +27,8 @@ const CENTER_LINE = (STREET.roadTop + STREET.roadBottom) / 2;
 // The floor's vanishing point (see room.ts): pavement joints run toward it too.
 const VANISH = { x: GAME_WIDTH / 2, y: -700 };
 
-export const LAMPS = [590, 868];
+// Two lamps in front of the restaurant, one by each plot beside it.
+export const LAMPS = [-540, 590, 868, 1600];
 export const TREE = { x: 985, y: 1318 } as const;
 const PLANTER = { x: 110, y: 1180 } as const;
 const BIN = { x: 520, y: 1332 } as const;
@@ -38,9 +43,7 @@ export const FACADE_TEXTURE_TOP = FACADE_TOP;
 export function drawStreet(scene: Phaser.Scene, street: StreetTheme): void {
   const key = streetKey(street);
   const groundHeight = STREET.bottom - GROUND_TOP;
-  addArt(scene, 0, GROUND_TOP, paintTexture(scene, `${key}-ground`, GAME_WIDTH, groundHeight, (ctx) => paintGround(ctx, street)), 0, 0).setDepth(
-    -995,
-  );
+  addWideArt(scene, `${key}-ground`, X0, X1, GROUND_TOP, groundHeight, (ctx) => paintGround(ctx, street)).forEach((image) => image.setDepth(-995));
   const facadeHeight = FRONT.faceBottom + 6 - FACADE_TOP;
   addArt(scene, 0, FACADE_TOP, paintTexture(scene, `${key}-facade`, GAME_WIDTH, facadeHeight, (ctx) => paintFacade(ctx, street)), 0, 0).setDepth(
     FRONT.faceTop,
@@ -68,7 +71,7 @@ function paintGround(ctx: Ctx, street: StreetTheme): void {
     [0, 'rgba(25,15,5,0.42)'],
     [1, 'rgba(25,15,5,0)'],
   ]);
-  ctx.fillRect(0, STREET.pavementTop, GAME_WIDTH, 46);
+  ctx.fillRect(X0, STREET.pavementTop, WORLD_W, 46);
   paintTreePit(ctx);
   paintCurb(ctx, STREET.curb, true);
   paintRoad(ctx, street);
@@ -150,25 +153,25 @@ function perspectiveX(x0: number, y0: number, y: number): number {
 function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: number): void {
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, top, GAME_WIDTH, bottom - top);
+  ctx.rect(X0, top, WORLD_W, bottom - top);
   ctx.clip();
   const random = seeded(Math.round(top));
   // Everything below is laid over dark joints: each stone is a little proud of them, lit on its
   // upper left and shaded on its lower right, so the paving has real relief.
   ctx.fillStyle = css(street.pavingA, -0.52);
-  ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
+  ctx.fillRect(X0, top, WORLD_W, bottom - top);
 
   if (street.paving === 'slabs') {
     // Large square slabs; joints along the street are level, the others run to the vanishing point.
     const rowHeight = 46;
     for (let y = top, row = 0; y < bottom; y += rowHeight, row++) {
       const offset = row % 2 === 0 ? 0 : 45;
-      for (let x0 = -540 + offset; x0 < GAME_WIDTH + 540; x0 += 90) {
+      for (let x0 = X0 - 540 + offset; x0 < X1 + 540; x0 += 90) {
         const a = perspectiveX(x0, top, y);
         const b = perspectiveX(x0 + 90, top, y);
         const c = perspectiveX(x0 + 90, top, y + rowHeight);
         const d = perspectiveX(x0, top, y + rowHeight);
-        if (b < -10 || a > GAME_WIDTH + 10) continue;
+        if (b < X0 - 10 || a > X1 + 10) continue;
         const tone = (random() - 0.5) * 0.1;
         const color = row % 3 === 1 ? street.pavingB : street.pavingA;
         const quad = (g: number) => {
@@ -228,7 +231,7 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
     // Rounded setts in staggered rows, each domed and lit from above left.
     const rowHeight = 17;
     for (let y = top, row = 0; y < bottom + rowHeight; y += rowHeight, row++) {
-      for (let x = row % 2 === 0 ? -10 : 2; x < GAME_WIDTH + 20; ) {
+      for (let x = row % 2 === 0 ? X0 - 10 : X0 + 2; x < X1 + 20; ) {
         const w = 20 + random() * 8;
         const color = random() < 0.5 ? street.pavingA : street.pavingB;
         const tone = (random() - 0.5) * 0.16;
@@ -270,7 +273,7 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
   } else if (street.paving === 'bricks') {
     const rowHeight = 22;
     for (let y = top, row = 0; y < bottom; y += rowHeight, row++) {
-      for (let x = row % 2 === 0 ? -24 : 0; x < GAME_WIDTH; x += 48) {
+      for (let x = row % 2 === 0 ? X0 - 24 : X0; x < X1; x += 48) {
         const color = random() < 0.35 ? street.pavingB : street.pavingA;
         const tone = (random() - 0.5) * 0.1;
         ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -298,22 +301,22 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
   } else if (street.paving === 'waves') {
     // Black and white stone waves, like a seaside promenade, set in a mosaic of small stones.
     ctx.fillStyle = css(street.pavingA);
-    ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
+    ctx.fillRect(X0, top, WORLD_W, bottom - top);
     ctx.fillStyle = css(street.pavingB);
     for (let band = top - 40; band < bottom + 40; band += 62) {
       ctx.beginPath();
-      for (let x = 0; x <= GAME_WIDTH; x += 8) {
+      for (let x = X0; x <= X1; x += 8) {
         const y = band + Math.sin((x / 150) * Math.PI * 2) * 15;
-        if (x === 0) ctx.moveTo(x, y);
+        if (x === X0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      for (let x = GAME_WIDTH; x >= 0; x -= 8) ctx.lineTo(x, band + 24 + Math.sin((x / 150) * Math.PI * 2 + 0.5) * 15);
+      for (let x = X1; x >= X0; x -= 8) ctx.lineTo(x, band + 24 + Math.sin((x / 150) * Math.PI * 2 + 0.5) * 15);
       ctx.closePath();
       ctx.fill();
     }
     // The tiny stones of the mosaic, each with a lit top and a dark underside.
     for (let i = 0; i < 3400; i++) {
-      const sx = random() * GAME_WIDTH;
+      const sx = (X0 + random() * WORLD_W);
       const sy = top + random() * (bottom - top);
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(sx + 1, sy + 1.5, 3.4, 2.4);
@@ -328,9 +331,9 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
     for (let band = top - 40; band < bottom + 40; band += 62) {
       [0, 24].forEach((off, k) => {
         ctx.beginPath();
-        for (let x = 0; x <= GAME_WIDTH; x += 8) {
+        for (let x = X0; x <= X1; x += 8) {
           const y = band + off + Math.sin((x / 150) * Math.PI * 2 + k * 0.5) * 15;
-          if (x === 0) ctx.moveTo(x, y);
+          if (x === X0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
@@ -342,7 +345,7 @@ function paintPavement(ctx: Ctx, street: StreetTheme, top: number, bottom: numbe
     [0, 'rgba(0,0,0,0.06)'],
     [1, 'rgba(255,255,255,0.04)'],
   ]);
-  ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
+  ctx.fillRect(X0, top, WORLD_W, bottom - top);
   ctx.restore();
 }
 
@@ -412,15 +415,15 @@ function paintCurb(ctx: Ctx, y: number, withFace: boolean): void {
     [0.5, '#e8e5de'],
     [1, '#f1eee8'],
   ]);
-  ctx.fillRect(0, y, GAME_WIDTH, topH);
+  ctx.fillRect(X0, y, WORLD_W, topH);
   // Fine grain of the granite.
   const random = seeded(Math.round(y));
   for (let i = 0; i < 520; i++) {
     ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.18)';
-    ctx.fillRect(random() * GAME_WIDTH, y + random() * (withFace ? topH : topH + 1), 1.6, 1.2);
+    ctx.fillRect((X0 + random() * WORLD_W), y + random() * (withFace ? topH : topH + 1), 1.6, 1.2);
   }
   ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  ctx.fillRect(0, y + topH - 1.6, GAME_WIDTH, 1.6);
+  ctx.fillRect(X0, y + topH - 1.6, WORLD_W, 1.6);
   if (withFace) {
     // Vertical face: shaded under the lip, darker toward the gutter.
     ctx.fillStyle = vGradient(ctx, y + topH, y + topH + faceH, [
@@ -428,17 +431,17 @@ function paintCurb(ctx: Ctx, y: number, withFace: boolean): void {
       [0.35, '#8d897f'],
       [1, '#5d5a53'],
     ]);
-    ctx.fillRect(0, y + topH, GAME_WIDTH, faceH);
+    ctx.fillRect(X0, y + topH, WORLD_W, faceH);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(0, y + topH, GAME_WIDTH, 2);
+    ctx.fillRect(X0, y + topH, WORLD_W, 2);
     // Wear and a few chips.
     for (let i = 0; i < 160; i++) {
       ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.1)';
-      ctx.fillRect(random() * GAME_WIDTH, y + topH + 2 + random() * (faceH - 3), 2, 1.3);
+      ctx.fillRect((X0 + random() * WORLD_W), y + topH + 2 + random() * (faceH - 3), 2, 1.3);
     }
   }
   // Joints between the blocks, with a chamfered lit edge on one side.
-  for (let x = 120; x < GAME_WIDTH; x += block) {
+  for (let x = 120 + Math.ceil((X0 - 120) / block) * block; x < X1; x += block) {
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(x, y, 2, topH + (withFace ? faceH : 0));
     ctx.fillStyle = 'rgba(255,255,255,0.4)';
@@ -450,26 +453,26 @@ function paintCurb(ctx: Ctx, y: number, withFace: boolean): void {
 function paintGutter(ctx: Ctx, y: number, nearCurb: boolean): void {
   const h = 11;
   ctx.fillStyle = vGradient(ctx, y, y + h, nearCurb ? [[0, '#6b6962'], [1, '#8f8c84']] : [[0, '#8f8c84'], [1, '#6b6962']]);
-  ctx.fillRect(0, y, GAME_WIDTH, h);
+  ctx.fillRect(X0, y, WORLD_W, h);
   // The lip where the road meets the pan, lit.
   ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  ctx.fillRect(0, nearCurb ? y + h - 1.4 : y, GAME_WIDTH, 1.4);
+  ctx.fillRect(X0, nearCurb ? y + h - 1.4 : y, WORLD_W, 1.4);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(0, nearCurb ? y + h : y - 1.4, GAME_WIDTH, 1.4);
+  ctx.fillRect(X0, nearCurb ? y + h : y - 1.4, WORLD_W, 1.4);
   // Joints in the concrete.
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let x = 80; x < GAME_WIDTH; x += 150) ctx.fillRect(x, y, 1.6, h);
+  for (let x = X0 + 80; x < X1; x += 150) ctx.fillRect(x, y, 1.6, h);
   // The curb's shadow lies on the pan (light from the upper left, so strongest next to the face).
   if (nearCurb) {
     ctx.fillStyle = vGradient(ctx, y, y + 8, [
       [0, 'rgba(0,0,0,0.45)'],
       [1, 'rgba(0,0,0,0)'],
     ]);
-    ctx.fillRect(0, y, GAME_WIDTH, 8);
+    ctx.fillRect(X0, y, WORLD_W, 8);
   }
   // Soft shade on the road beside the pan.
   ctx.fillStyle = vGradient(ctx, nearCurb ? y + h : y - 14, nearCurb ? y + h + 14 : y, nearCurb ? [[0, 'rgba(0,0,0,0.28)'], [1, 'rgba(0,0,0,0)']] : [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]);
-  ctx.fillRect(0, nearCurb ? y + h : y - 14, GAME_WIDTH, 14);
+  ctx.fillRect(X0, nearCurb ? y + h : y - 14, WORLD_W, 14);
 }
 
 function paintRoad(ctx: Ctx, street: StreetTheme): void {
@@ -485,10 +488,10 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
       [0.5, '#56575a'],
       [1, '#4a4b4e'],
     ]);
-    ctx.fillRect(0, top, GAME_WIDTH, bottom - top);
+    ctx.fillRect(X0, top, WORLD_W, bottom - top);
     // Large soft mottling: asphalt is never one even grey.
     for (let i = 0; i < 40; i++) {
-      const x = random() * GAME_WIDTH;
+      const x = (X0 + random() * WORLD_W);
       const y = top + random() * (bottom - top);
       const r = 40 + random() * 90;
       ctx.save();
@@ -503,7 +506,7 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
     }
     // Aggregate: thousands of tiny light and dark grains, some with a lit top.
     for (let i = 0; i < 11000; i++) {
-      const gx = random() * GAME_WIDTH;
+      const gx = (X0 + random() * WORLD_W);
       const gy = top + random() * (bottom - top);
       const light = random() < 0.5;
       ctx.fillStyle = light ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)';
@@ -532,7 +535,7 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
     });
     // Soft stains of oil.
     for (let i = 0; i < 7; i++) {
-      const x = random() * GAME_WIDTH;
+      const x = (X0 + random() * WORLD_W);
       const y = top + 30 + random() * (bottom - top - 60);
       const r = 30 + random() * 50;
       ctx.save();
@@ -547,7 +550,7 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
     }
     // Cracks: a dark line with a light edge beside it, so they read as cuts into the surface.
     for (let i = 0; i < 6; i++) {
-      let x = random() * GAME_WIDTH;
+      let x = (X0 + random() * WORLD_W);
       let y = top + 30 + random() * (bottom - top - 60);
       const pts: [number, number][] = [[x, y]];
       for (let s = 0; s < 7; s++) {
@@ -568,14 +571,14 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
       ctx.strokeStyle = 'rgba(8,8,10,0.4)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, sy);
-      for (let x = 0; x <= GAME_WIDTH; x += 40) ctx.lineTo(x, sy + Math.sin(x / 90 + k) * 2);
+      ctx.moveTo(X0, sy);
+      for (let x = X0; x <= X1; x += 40) ctx.lineTo(x, sy + Math.sin(x / 90 + k) * 2);
       ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(0, sy + 2);
-      for (let x = 0; x <= GAME_WIDTH; x += 40) ctx.lineTo(x, sy + 2 + Math.sin(x / 90 + k) * 2);
+      ctx.moveTo(X0, sy + 2);
+      for (let x = X0; x <= X1; x += 40) ctx.lineTo(x, sy + 2 + Math.sin(x / 90 + k) * 2);
       ctx.stroke();
     });
   }
@@ -587,13 +590,13 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
         [0.5, 'rgba(0,0,0,0.1)'],
         [1, 'rgba(0,0,0,0)'],
       ]);
-      ctx.fillRect(0, lane + dy - 13, GAME_WIDTH, 26);
+      ctx.fillRect(X0, lane + dy - 13, WORLD_W, 26);
       ctx.fillStyle = vGradient(ctx, lane + dy - 4, lane + dy + 4, [
         [0, 'rgba(255,255,255,0)'],
         [0.5, 'rgba(255,255,255,0.03)'],
         [1, 'rgba(255,255,255,0)'],
       ]);
-      ctx.fillRect(0, lane + dy - 4, GAME_WIDTH, 8);
+      ctx.fillRect(X0, lane + dy - 4, WORLD_W, 8);
     }),
   );
   // Gutters along both curbs.
@@ -624,12 +627,12 @@ function paintRoad(ctx: Ctx, street: StreetTheme): void {
   };
   if (street.road === 'asphalt') {
     if (street.roadLine === 0xf2f2ee) {
-      for (let x = -20; x < GAME_WIDTH; x += 110) if (x + 60 < CROSSWALK.left - 10 || x > CROSSWALK.right + 10) paint(x, CENTER_LINE - 4, 60, 8);
+      for (let x = X0 - 20; x < X1; x += 110) if (x + 60 < CROSSWALK.left - 10 || x > CROSSWALK.right + 10) paint(x, CENTER_LINE - 4, 60, 8);
     } else {
       // Double solid center line.
       [CENTER_LINE - 9, CENTER_LINE + 3].forEach((y) => {
-        paint(0, y, CROSSWALK.left - 14, 6);
-        paint(CROSSWALK.right + 14, y, GAME_WIDTH - CROSSWALK.right - 14, 6);
+        paint(X0, y, CROSSWALK.left - 14, 6);
+        paint(CROSSWALK.right + 14, y, X1 - CROSSWALK.right - 14, 6);
       });
     }
   }

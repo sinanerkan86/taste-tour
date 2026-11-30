@@ -75,10 +75,47 @@ export const PARKING_ANCHOR: Point = { x: 540, y: 1880 };
 export const BUS_STOP_SPOT = { x: 130, y: STREET.curb - 6, signX: 242, alightY: STREET.curb + 4 } as const;
 export const BUS_STOP_ANCHOR: Point = { x: BUS_STOP_SPOT.x - 90, y: BUS_STOP_SPOT.y - 280 };
 // Everything the camera may show.
-export const WORLD = { top: ROOF.top, bottom: LOT.bottom, left: 0, right: 1080 } as const;
+// The world is wider than the building: a plot on each side (the left one is a neighbour for now, the
+// right one becomes the courier hub). The building's outer walls (PIER) stand between.
+export const WORLD = { top: ROOF.top, bottom: LOT.bottom, left: -720, right: 1800 } as const;
+export const PIER = 48;
+// Painted a little past the world's edges (further neighbours and a fade), so nothing ends hard.
+export const EDGE = 200;
+export const PAINTED = { left: WORLD.left - EDGE, right: WORLD.right + EDGE } as const;
+
+// The courier hub on the right plot: a one-storey garage built like the restaurant (a cut-open room
+// with a low front wall). The back wall carries the roll-up door, the charging rack and the dispatch
+// board; scooters leave through the opening in the front wall and ride down a ramp onto the road.
+export const HUB = {
+  // The plot, between the restaurant's right wall and the world's edge, and the hub's inner room
+  // (its own outer wall takes PIER on the far side).
+  plotLeft: 1080 + PIER,
+  plotRight: 1800,
+  left: 1080 + PIER,
+  right: 1800 - PIER,
+  // Back wall: its top edge (under the coping) and the floor line where it meets the floor.
+  wallTop: 300,
+  wallBottom: 520,
+  // Opening in the front wall for the scooters.
+  doorX: 1456,
+  doorWidth: 320,
+} as const;
+// The pass-through in the restaurant's right wall (the shared pier), where couriers walk to the hub.
+export const HUB_PASS = { y0: 478, y1: 600 } as const;
+export const HUB_PASS_X = 1104;
+export const HUB_PASS_Y = 548;
+// The parking bays on the hub floor: two rows (back and front) of scooters all facing right, filled column by
+// column from the left as the hub grows.
+export const HUB_PARKING: Point[] = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: 1214 + Math.floor(i / 2) * 150, y: i % 2 === 0 ? 650 : 790 }));
+
+// The dispatch board on the back wall (centre) and the hub's anchor for the camera.
+export const HUB_BOARD: Point = { x: 1640, y: 400 };
+export const HUB_ANCHOR: Point = { x: 1456, y: 700 };
+// Scooters leave the garage here, cross the pavement and join the road at the ramp.
+export const HUB_RAMP_X = 1456;
+export const HUB_SCOOTER_LANE = STREET.curb + 44;
 // Passers-by walk along the pavement here, between the queue and the curb.
 export const WALK_LANES = [1272, 1300];
-
 // People and furniture farther back (higher on screen) are drawn smaller, which gives the room
 // depth: about 0.72 at the back wall up to 1.12 at the front of the room.
 export function depthScale(y: number): number {
@@ -141,7 +178,10 @@ export const DOOR_OUT: Point = { x: DOOR_X, y: 1182 };
 export const DOOR: Point = { x: DOOR_X, y: 1086 };
 export const DOOR_IN: Point = { x: DOOR_X, y: 1000 };
 // Where people appear and disappear: just past either end of the pavement.
-export const STREET_ENDS = { left: -70, right: 1150 } as const;
+// Customers (walk-ins, and guests leaving) appear and disappear just past the restaurant's own stretch of
+// pavement, so they do not walk the whole street; passers-by use STREET_ENDS, the world's far ends.
+export const CUSTOMER_ENDS = { left: -150, right: 1230 } as const;
+export const STREET_ENDS = { left: WORLD.left - 70, right: WORLD.right + 70 } as const;
 export const CASHIER_DESK: Point = { x: 170, y: 640 };
 export const CASHIER_STAFF: Point = { x: 170, y: 625 };
 // Customers line up to pay from the front of the desk toward the tables.
@@ -173,11 +213,17 @@ export const TOURIST_SPOTS: Point[] = [
 export const DELIVERY_SHELF: Point = { x: 1015, y: KITCHEN.counterY - 8 };
 export const DELIVERY_SIGN: Point = { x: 1020, y: KITCHEN.counterY - 175 };
 export const COURIER_OUTSIDE: Point = { x: 1180, y: 560 };
+// With the hub open there is room for more couriers (and scooters) than the kitchen counter fits.
 export const COURIER_SPOTS: Point[] = [
   { x: 1008, y: KITCHEN.counterY + 70 },
   { x: 1044, y: KITCHEN.counterY + 90 },
   { x: 972, y: KITCHEN.counterY + 96 },
+  // Only used once the courier hub is open (more scooters).
+  { x: 936, y: KITCHEN.counterY + 74 },
+  { x: 1030, y: KITCHEN.counterY + 124 },
 ];
+// Couriers without a hub (the first spots only).
+export const COURIERS_WITHOUT_HUB = 3;
 
 // Where finished plates wait for a waiter, along the kitchen counter's front edge.
 export const PASS_SPOTS: Point[] = [640, 720, 800, 880, 960].map((x) => ({ x, y: KITCHEN.counterY + 4 }));
@@ -204,7 +250,7 @@ export const SECTION_ANCHORS: Record<SectionId, Point> = {
 
 // Where a tap in the scene opens a part of the restaurant's upgrades (checked in this order).
 // Rectangles in world coordinates: x, y, width, height.
-export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace';
+export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub';
 export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
   [
     'busStop',
@@ -225,6 +271,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
       [140, 1150, 760, 120],
     ],
   ],
+  ['hub', [[HUB.plotLeft, HUB.wallTop - 60, HUB.plotRight - HUB.plotLeft, FRONT.faceBottom + 40 - (HUB.wallTop - 60)]]],
   ['parking', [[0, LOT.top, 1080, LOT.bottom - LOT.top]]],
   [
     'terrace',
@@ -234,7 +281,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
 ];
-export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR };
+export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR };
 
 export function spotAt(point: Point): SpotId | null {
   for (const [id, rects] of SPOT_AREAS) {

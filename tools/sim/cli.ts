@@ -166,6 +166,17 @@ console.table(
   })),
 );
 
+console.log('Courier hub');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    opened: c.hubOpened === null ? '-' : formatDuration(c.hubOpened),
+    level: c.finalHubLevel,
+    'catering share of income at the end (%)': Math.round(c.cateringShare * 100),
+    'hub upgrades (%)': Math.round(((c.purchasesByTarget.hub ?? 0) / Math.max(c.purchases, 1)) * 100),
+  })),
+);
+
 console.log('Final levels');
 console.table(
   result.cycles.map((c) =>

@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { DAY } from '../../core/economy';
 import { GAME_WIDTH } from '../config';
 import { AC, BACKDROP_BOTTOM, NEAR_BUILDINGS, TANK } from './terraceArt';
-import { DOOR_X, FRONT, ROOF, WORLD } from './layout';
+import { DOOR_X, FRONT, PAINTED, ROOF, WORLD } from './layout';
 import { ART_RES, type Ctx, addArt, paintTexture, radial, rgba, seeded, vGradient } from './paint';
 import { LAMPS } from './street';
-import { SURROUND } from './surroundings';
+import { BAKERY_LIGHTS, HOUSE_TOP } from './plotArt';
 
 // The light of the day over the whole world (GDD 6g). Everything is a few tinted overlays that
 // change color slowly, no repainting:
@@ -21,8 +21,9 @@ import { SURROUND } from './surroundings';
 const SKY_DEPTH = -990.8;
 const MULTIPLY_DEPTH = 6000;
 const GLOW_DEPTH = 6100;
-// The layers reach as far as the surroundings drawn beside the building.
-const SIDE = SURROUND;
+// The layers reach as far as the painted world, a little past the plots beside the building.
+const LEFT = PAINTED.left;
+const WIDTH = PAINTED.right - PAINTED.left;
 
 interface Key {
   // Fraction of the day.
@@ -119,6 +120,9 @@ export class DayLight {
   private readonly roof: Phaser.GameObjects.Rectangle;
   private readonly skyWarm: Phaser.GameObjects.Image;
   private readonly skyNight: Phaser.GameObjects.Rectangle;
+  // The sky behind the plots below the terrace's backdrop (the city skyline), tinted the same way.
+  private readonly lowWarm: Phaser.GameObjects.Rectangle;
+  private readonly lowNight: Phaser.GameObjects.Rectangle;
   private readonly stars: Phaser.GameObjects.Image;
   private readonly windowWarm: Phaser.GameObjects.Rectangle;
   private readonly windowNight: Phaser.GameObjects.Rectangle;
@@ -127,8 +131,8 @@ export class DayLight {
   private pulse = 1;
 
   constructor(scene: Phaser.Scene, seed: number) {
-    const x = -SIDE;
-    const width = GAME_WIDTH + SIDE * 2;
+    const x = LEFT;
+    const width = WIDTH;
     const layer = (top: number, bottom: number) =>
       scene.add
         .rectangle(x, top, width, bottom - top, 0xffffff)
@@ -151,10 +155,13 @@ export class DayLight {
       ctx.fillRect(0, 0, GAME_WIDTH, skyHeight);
     });
     // The sky is as wide as the surroundings, so the strips beside the building follow the day too.
-    const wide = (GAME_WIDTH + SIDE * 2) / GAME_WIDTH;
-    this.skyWarm = addArt(scene, -SIDE, ROOF.top, gradient, 0, 0).setScale(wide / ART_RES, 1 / ART_RES).setDepth(SKY_DEPTH).setTint(WARM_SKY).setAlpha(0);
-    this.skyNight = scene.add.rectangle(-SIDE, ROOF.top, GAME_WIDTH + SIDE * 2, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(SKY_DEPTH + 0.01).setAlpha(0);
-    this.stars = addArt(scene, -SIDE, ROOF.top, paintTexture(scene, `day-stars-${seed}`, GAME_WIDTH + SIDE * 2, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
+    const wide = WIDTH / GAME_WIDTH;
+    this.skyWarm = addArt(scene, LEFT, ROOF.top, gradient, 0, 0).setScale(wide / ART_RES, 1 / ART_RES).setDepth(SKY_DEPTH).setTint(WARM_SKY).setAlpha(0);
+    this.skyNight = scene.add.rectangle(LEFT, ROOF.top, WIDTH, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(SKY_DEPTH + 0.01).setAlpha(0);
+    const lowHeight = HOUSE_TOP - BACKDROP_BOTTOM;
+    this.lowWarm = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, WARM_SKY).setOrigin(0).setDepth(-1001.02).setAlpha(0);
+    this.lowNight = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, NIGHT_SKY).setOrigin(0).setDepth(-1001.01).setAlpha(0);
+    this.stars = addArt(scene, LEFT, ROOF.top, paintTexture(scene, `day-stars-${seed}`, WIDTH, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
       .setDepth(SKY_DEPTH + 0.02)
       .setAlpha(0);
 
@@ -197,6 +204,21 @@ export class DayLight {
     this.addGlow(scene, wash, DOOR_X, FRONT.faceBottom + 52, 1, 0.8, 200, 80);
     BOARD_LAMPS.forEach((lampX) => this.addGlow(scene, wash, lampX + 8, FRONT.faceTop + 38, 0.6, 0.55, 200, 80));
 
+    // The bakery's windows glow after dusk.
+    const pane = paintTexture(scene, 'day-pane-glow', 120, 120, (ctx) => {
+      ctx.fillStyle = radial(ctx, 60, 60, 0, 60, [
+        [0, 'rgba(255,214,140,0.95)'],
+        [0.55, 'rgba(255,200,120,0.5)'],
+        [1, 'rgba(255,190,110,0)'],
+      ]);
+      ctx.fillRect(0, 0, 120, 120);
+    });
+    BAKERY_LIGHTS.forEach((rect, i) => {
+      const image = addArt(scene, rect.x + rect.w / 2, rect.y + rect.h / 2, pane, 60, 60).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+      image.setScale((rect.w * (i === 0 ? 1.9 : 1.5)) / 120, (rect.h * (i === 0 ? 1.8 : 1.4)) / 120);
+      this.glows.push({ image, strength: i === 0 ? 0.95 : 0.7 });
+    });
+
     // Lit windows of the nearby buildings, drawn above the dark layers.
     const windows = paintTexture(scene, 'day-windows', GAME_WIDTH, 260, (ctx) => paintWindows(ctx, seed));
     this.addGlow(scene, windows, 0, ROOF.parapetTop - 230, 1, 1, 0, 0);
@@ -220,6 +242,8 @@ export class DayLight {
     this.outdoors.forEach((rect) => rect.setFillStyle(key.out));
     this.skyWarm.setAlpha(key.warm * 0.8);
     this.skyNight.setAlpha(key.night * 0.88);
+    this.lowWarm.setAlpha(key.warm * 0.8);
+    this.lowNight.setAlpha(key.night * 0.88);
     this.stars.setAlpha(Math.max(0, key.night * 1.25 - 0.25));
     this.windowWarm.setAlpha(key.warm * 0.55);
     this.windowNight.setAlpha(key.night * 0.9);
@@ -238,8 +262,8 @@ export class DayLight {
 
 function paintStars(ctx: Ctx, height: number, seed: number): void {
   const random = seeded(seed + 99);
-  for (let i = 0; i < 160; i++) {
-    const x = random() * (GAME_WIDTH + SIDE * 2);
+  for (let i = 0; i < 380; i++) {
+    const x = random() * WIDTH;
     // More stars higher up.
     const y = random() * random() * height * 0.85;
     const size = 0.8 + random() * 1.8;

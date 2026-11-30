@@ -1787,3 +1787,96 @@ export function pantryIcon(scene: Phaser.Scene): string {
     }),
   );
 }
+
+// --- Courier hub and savings ---------------------------------------------------------------
+
+export const HUB_COLOR = 0x1f7f7a;
+
+// A garage with a half-open roll-up door and a scooter parked inside.
+export function hubIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-hub', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, HUB_COLOR, (c) => {
+      // Building with a flat roof.
+      c.fillStyle = vGradient(c, -22, 24, [
+        [0, '#fff1d6'],
+        [1, '#d9b98a'],
+      ]);
+      c.beginPath();
+      c.moveTo(-26, 24);
+      c.lineTo(-26, -12);
+      c.lineTo(0, -24);
+      c.lineTo(26, -12);
+      c.lineTo(26, 24);
+      c.closePath();
+      c.fill();
+      outline(c);
+      // Dark opening, scooter inside and the roll-up door pulled halfway up.
+      c.fillStyle = '#26323d';
+      roundRect(c, -18, -6, 36, 30, 2);
+      c.fill();
+      c.fillStyle = '#ff7a59';
+      roundRect(c, -11, 8, 20, 7, 3);
+      c.fill();
+      c.fillStyle = '#ffd45a';
+      roundRect(c, -15, 2, 8, 7, 2);
+      c.fill();
+      c.fillStyle = '#e8e8e8';
+      for (const x of [-10, 8]) {
+        ellipse(c, x, 18, 4, 4);
+        c.fill();
+      }
+      c.fillStyle = vGradient(c, -6, 4, [
+        [0, '#cfd6db'],
+        [1, '#8d979e'],
+      ]);
+      c.fillRect(-18, -6, 36, 9);
+      c.strokeStyle = 'rgba(60,35,20,0.4)';
+      c.lineWidth = 1.2;
+      for (const y of [-3, 0]) {
+        c.beginPath();
+        c.moveTo(-18, y);
+        c.lineTo(18, y);
+        c.stroke();
+      }
+      // Lit sign above.
+      c.fillStyle = '#e63946';
+      roundRect(c, -12, -17, 24, 7, 3);
+      c.fill();
+    }),
+  );
+}
+
+export const SAVINGS_COLOR = 0x4a8c3a;
+
+// A stack of gold coins with a green arrow pointing down: the running costs go down.
+export function savingsIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-savings', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, SAVINGS_COLOR, (c) => {
+      for (let i = 0; i < 4; i++) {
+        const y = 14 - i * 8;
+        c.fillStyle = vGradient(c, y - 6, y + 6, [
+          [0, '#ffe38a'],
+          [1, '#d99a14'],
+        ]);
+        ellipse(c, -6, y, 17, 7);
+        c.fill();
+        outline(c, 1.6);
+        c.fillStyle = 'rgba(255,255,255,0.45)';
+        c.fillRect(-17, y - 1, 22, 1.4);
+      }
+      // The arrow.
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.moveTo(14, -20);
+      c.lineTo(26, -20);
+      c.lineTo(26, -2);
+      c.lineTo(32, -2);
+      c.lineTo(20, 12);
+      c.lineTo(8, -2);
+      c.lineTo(14, -2);
+      c.closePath();
+      c.fill();
+      outline(c, 1.6);
+    }),
+  );
+}

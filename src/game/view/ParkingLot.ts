@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CROSSWALK, DRIVEWAYS, LOT, LOT_SLOTS, STREET, VALET_DROP, WALK_LANES, type Point } from './layout';
-import { CLOSED_TOP, coneTexture, lotClosedTexture, lotGroundTexture, lotWallTexture, parkingSignTexture, valetStandTexture, WALL_TOP } from './lot';
+import { addLotClosed, addLotGround, addLotWall, coneTexture, parkingSignTexture, valetStandTexture, WALL_TOP } from './lot';
 import { addArt } from './paint';
 import { Person } from './Person';
 import type { StreetLife, Vehicle } from './StreetLife';
@@ -48,7 +48,7 @@ export class ParkingLot {
   // Which car (or a car on its way) holds each slot.
   private readonly slots: (Car | 'reserved' | null)[] = LOT_SLOTS.map(() => null);
   private readonly decor: Phaser.GameObjects.GameObject[] = [];
-  private closed: Phaser.GameObjects.Image | null = null;
+  private closed: Phaser.GameObjects.Image[] | null = null;
   private stand: Phaser.GameObjects.Image | null = null;
   private attendant: Person | null = null;
   // One car moves along the aisle at a time; the others wait their turn.
@@ -64,8 +64,8 @@ export class ParkingLot {
     private readonly hooks: LotHooks,
   ) {
     this.direction = streetLife.direction(LANE);
-    addArt(scene, 0, LOT.top, lotGroundTexture(scene, this.direction), 0, 0).setDepth(-995);
-    addArt(scene, 0, WALL_TOP - 40, lotWallTexture(scene, street), 0, 0).setDepth(WALL_TOP + 10);
+    addLotGround(scene, this.direction);
+    addLotWall(scene, street).forEach((image) => image.setDepth(WALL_TOP + 10));
     const signX = this.direction === 1 ? DRIVEWAYS.left.to + 30 : DRIVEWAYS.right.from - 30;
     addArt(scene, signX, LOT.top + 40, parkingSignTexture(scene), 40, 160).setDepth(LOT.top + 40);
   }
@@ -100,12 +100,12 @@ export class ParkingLot {
     this.decor.forEach((d) => d.destroy());
     this.decor.length = 0;
     if (level <= 0) {
-      this.closed ??= addArt(this.scene, 0, CLOSED_TOP, lotClosedTexture(this.scene), 0, 0).setDepth(LOT.top + 14);
+      this.closed ??= addLotClosed(this.scene).map((image) => image.setDepth(LOT.top + 14));
     } else if (this.closed) {
       const closed = this.closed;
       this.closed = null;
-      if (animate) this.scene.tweens.add({ targets: closed, alpha: 0, duration: 700, onComplete: () => closed.destroy() });
-      else closed.destroy();
+      if (animate) this.scene.tweens.add({ targets: closed, alpha: 0, duration: 700, onComplete: () => closed.forEach((image) => image.destroy()) });
+      else closed.forEach((image) => image.destroy());
     }
     // Cones across the slots that are not open yet.
     const cone = coneTexture(this.scene);

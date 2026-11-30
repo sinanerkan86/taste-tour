@@ -13,6 +13,9 @@ import {
   CLEAN_STACK,
   COURIER_OUTSIDE,
   COURIER_SPOTS,
+  COURIERS_WITHOUT_HUB,
+  HUB_PASS_X,
+  HUB_PASS_Y,
   CRITIC_SPOT,
   DELIVERY_SHELF,
   DELIVERY_SIGN,
@@ -38,7 +41,7 @@ import {
   STAIR_TOP_OUT,
   TERRACE_TABLES,
   STOVES,
-  STREET_ENDS,
+  CUSTOMER_ENDS,
   TABLES,
   TOURIST_SPOTS,
   VIP_SPOT,
@@ -53,6 +56,7 @@ import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
+import { CourierHub } from './CourierHub';
 import { PANTRY_CRATES, SHELF, carriedCrateTexture, pantryShelfTexture } from './pantryArt';
 import { Terrace } from './Terrace';
 import { drawRoom } from './room';
@@ -123,6 +127,7 @@ export interface ViewState {
     carShare: number;
   };
   busStopLevel: number;
+  hubLevel: number;
   // The pantry shelf: shown once the pantry is open, its crates follow the stock share (0 to 1).
   pantry: { open: boolean; share: number };
   terrace: {
@@ -252,7 +257,7 @@ function computeFlow(state: ViewState): Flow {
 
   // Couriers ride at their own (scaled) rate; the kitchen cooks dine-in orders first, so when it
   // has no time to spare they stand waiting at the counter.
-  const couriers = state.delivery.level > 0 ? staffCount(state.delivery.level, MAX_COURIERS) : 0;
+  const couriers = state.delivery.level > 0 ? staffCount(state.delivery.level, state.hubLevel > 0 ? MAX_COURIERS : COURIERS_WITHOUT_HUB) : 0;
   const courierRate = Math.min(state.delivery.courierRate * scale, MAX_VISUAL_DELIVERY_RATE * 1.5);
   const rideSeconds = Phaser.Math.Clamp(couriers / Math.max(courierRate, 1e-6), MIN_RIDE_SECONDS, MAX_RIDE_SECONDS);
 
@@ -328,6 +333,8 @@ export class RestaurantView {
   private readonly lot: ParkingLot;
   private readonly surroundings: Surroundings;
   private readonly busStop: BusStop;
+  // The courier hub on the right plot (couriers ride its scooters once it is open).
+  readonly hub: CourierHub;
   private readonly daylight: DayLight;
   private lamps = 0;
   private pantryShelf: Phaser.GameObjects.Image | null = null;
@@ -353,7 +360,8 @@ export class RestaurantView {
       removePerson: (person) => this.removePerson(person),
       onArrived: (person) => void this.runCustomer(person),
     });
-    this.surroundings = drawSurroundings(scene, theme, theme.street, this.lot.direction);
+    this.surroundings = drawSurroundings(scene, theme, theme.street);
+    this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
       addPerson: (person) => this.addPerson(person),
@@ -397,7 +405,8 @@ export class RestaurantView {
     this.syncStaff(this.flow);
     this.syncDelivery(this.flow, wasStarted);
     this.lot.sync(state.parking.level, state.parking.valet, wasStarted);
-    this.surroundings.setLotClosed(state.parking.level <= 0, wasStarted);
+    this.surroundings.setHubClosed(state.hubLevel <= 0, wasStarted);
+    this.hub.sync(state.hubLevel, wasStarted, this.flow.couriers);
     this.busStop.sync(state.busStopLevel, wasStarted);
     this.syncPantry(state.pantry);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
@@ -533,6 +542,7 @@ export class RestaurantView {
   // The glows breathe a little (called every frame).
   private flickerLamps(time: number): void {
     this.daylight.flicker(time, this.lamps);
+    this.hub.setLamps(this.lamps, time);
   }
 
   // How busy the street is: 1 normal, more in a rush (more passers-by and traffic).
@@ -811,7 +821,7 @@ export class RestaurantView {
   private newPasserBy(kind: 'customer' | 'vip' | 'critic' | 'tourist'): Person {
     const fromLeft = Math.random() < 0.5;
     const lane = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
-    return new Person(this.scene, fromLeft ? STREET_ENDS.left : STREET_ENDS.right, lane, kind);
+    return new Person(this.scene, fromLeft ? CUSTOMER_ENDS.left : CUSTOMER_ENDS.right, lane, kind);
   }
 
   // From the pavement through the door onto the floor.
@@ -830,7 +840,7 @@ export class RestaurantView {
     const lane = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
     const toLeft = Math.random() < 0.5;
     await person.walkTo({ x: DOOR_OUT.x + (toLeft ? -40 : 40), y: lane }, speed);
-    await person.walkTo({ x: toLeft ? STREET_ENDS.left : STREET_ENDS.right, y: lane }, speed);
+    await person.walkTo({ x: toLeft ? CUSTOMER_ENDS.left : CUSTOMER_ENDS.right, y: lane }, speed);
     this.removePerson(person);
   }
 
@@ -888,7 +898,7 @@ export class RestaurantView {
     bubble.close();
     // Walk on along the pavement, the way they were going.
     const goingRight = person.x >= DOOR_OUT.x;
-    await person.walkTo({ x: goingRight ? STREET_ENDS.right : STREET_ENDS.left, y: person.y });
+    await person.walkTo({ x: goingRight ? CUSTOMER_ENDS.right : CUSTOMER_ENDS.left, y: person.y });
     this.removePerson(person);
   }
 
@@ -1056,8 +1066,9 @@ export class RestaurantView {
   private async runCourier(courier: Courier): Promise<void> {
     const { person } = courier;
     for (;;) {
-      await person.walkTo(COURIER_SPOTS[courier.spot]);
+      await this.walkThroughPass(person, COURIER_SPOTS[courier.spot]);
       if (!person.active) return;
+      person.setVisible(true);
       courier.waiting = true;
       const box = await new Promise<Phaser.GameObjects.Image>((ready) => this.deliveryOrders.push({ courier, ready }));
       courier.waiting = false;
@@ -1077,12 +1088,48 @@ export class RestaurantView {
       box.setPosition(0, 0).setScale(1 / ART_RES);
       // The amount floats a little to the left so it stays clear of the screen edge.
       this.onPayment(this.paymentPerDelivery(), { x: Math.min(person.x, 950), y: person.y - 170 }, 'delivery');
+      if (this.hub.isOpen) {
+        // With the hub the courier walks through the wall to the garage, puts on the helmet and rides out on a
+        // scooter; later the scooter comes back along the road and parks in its bay.
+        await this.walkThroughPass(person, this.hub.mountPoint(courier.spot));
+        box.destroy();
+        if (!person.active) return;
+        person.setVisible(false);
+        sparkle(this.scene, person.x, person.y - 90, 0xfff3c4, ROOM_FX_DEPTH);
+        await this.hub.rideOut(courier.spot);
+        await this.delay(this.rideDelay());
+        await this.hub.rideBack(courier.spot);
+        if (!person.active) return;
+        person.setPosition(this.hub.mountPoint(courier.spot).x, this.hub.mountPoint(courier.spot).y).setDepth(person.y);
+        person.setVisible(true);
+        continue;
+      }
       await person.walkTo(COURIER_OUTSIDE);
       box.destroy();
       if (!person.active) return;
-      // Rides vary a little, so couriers do not move in lockstep.
-      await this.delay((this.flow?.rideSeconds ?? MIN_RIDE_SECONDS) * Phaser.Math.FloatBetween(0.7, 1.3) * 1000);
+      // Out of sight on the ride (the plot beside the restaurant is not built yet).
+      person.setVisible(false);
+      await this.delay(this.rideDelay());
     }
+  }
+
+  // Rides vary a little, so couriers do not move in lockstep.
+  private rideDelay(): number {
+    return (this.flow?.rideSeconds ?? MIN_RIDE_SECONDS) * Phaser.Math.FloatBetween(0.7, 1.3) * 1000;
+  }
+
+  // Walks to a point, through the doorway cut in the restaurant's right wall when the point is on the other
+  // side (the courier hub's side).
+  private async walkThroughPass(person: Person, to: Point): Promise<void> {
+    const inHub = person.x > HUB_PASS_X;
+    const toHub = to.x > HUB_PASS_X;
+    if (inHub !== toHub) {
+      await person.walkTo({ x: inHub ? HUB_PASS_X + 50 : HUB_PASS_X - 50, y: HUB_PASS_Y });
+      if (!person.active) return;
+      await person.walkTo({ x: inHub ? HUB_PASS_X - 50 : HUB_PASS_X + 50, y: HUB_PASS_Y });
+      if (!person.active) return;
+    }
+    await person.walkTo(to);
   }
 
   private paymentPerDelivery(): number {

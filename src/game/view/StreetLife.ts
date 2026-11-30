@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CROSSWALK, STREET, STREET_ENDS, WALK_LANES } from './layout';
+import { CROSSWALK, STREET, STREET_ENDS, WALK_LANES, WORLD } from './layout';
 import { Person, WALK_SPEED } from './Person';
 import type { StreetTheme, VehicleSpec } from './streetThemes';
 import { busArt, createVehicle, hasFrontView, vehicleArt, type VehicleArt } from './vehicles';
@@ -60,7 +60,10 @@ export class StreetLife {
     // Some traffic is already on the road when the scene opens.
     this.laneTimers = LANE_SPEEDS.map(() => Math.random() * 2);
     this.walkerTimer = 1 + Math.random() * 3;
+    // (spread over the visible stretch of road, not the whole world)
     LANE_SPEEDS.forEach((_, lane) => this.spawnVehicle(lane, 200 + Math.random() * 600));
+    LANE_SPEEDS.forEach((_, lane) => this.spawnVehicle(lane, WORLD.left + 300 + Math.random() * 1000));
+    LANE_SPEEDS.forEach((_, lane) => this.spawnVehicle(lane, 1200 + Math.random() * 500));
   }
 
   // Traffic in the lane nearer the restaurant drives left with right-hand traffic.
@@ -140,7 +143,7 @@ export class StreetLife {
         continue;
       }
       const gone = OFFSCREEN * 2 + v.half;
-      if (v.container.x < -gone || v.container.x > 1080 + gone) {
+      if (v.container.x < WORLD.left - gone || v.container.x > WORLD.right + gone) {
         v.container.destroy();
         this.vehicles.splice(this.vehicles.indexOf(v), 1);
       }
@@ -262,7 +265,7 @@ export class StreetLife {
     const art = builtArt ?? vehicleArt(this.scene, spec, body, direction === -1);
     // Long vehicles start farther out so they do not pop in at the edge.
     const out = Math.max(OFFSCREEN, art.width / 2 + 20);
-    const startX = x ?? (direction === 1 ? -out : 1080 + out);
+    const startX = x ?? (direction === 1 ? WORLD.left - out : WORLD.right + out);
     const half = art.width / 2 - 26;
     if (!this.canMerge(lane, startX, half)) return false;
     const y = STREET.lanes[lane];

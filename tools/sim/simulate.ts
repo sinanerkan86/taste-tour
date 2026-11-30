@@ -40,6 +40,9 @@ import {
   activeIncomePerSecond,
   dayAverageBonusPerSecond,
   busFlow,
+  canOpenHub,
+  cateringIncomePerSecond,
+  hubCost,
   busIncomePerSecond,
   busStopCost,
   newEconomy,
@@ -152,6 +155,10 @@ export interface CycleResult {
   finalBusLevel: number;
   busShare: number;
   busSeatSeconds: number;
+  // Courier hub: when it opened, its level and the share of income the catering orders bring at the end.
+  hubOpened: number | null;
+  finalHubLevel: number;
+  cateringShare: number;
   // Supplier tier at the end of the cycle and the time its first upgrade was bought.
   finalSupplier: number;
   supplierBought: number | null;
@@ -206,6 +213,8 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
   if (pantryUnlocked(state)) {
     options.push({ label: 'supplier', targets: ['supplier'], cost: supplierUpgradeCost(state), apply: (s) => s.pantry.supplier++ });
   }
+  // The hub (and its levels) is bought by payback like the rest; the bot plays actively, so catering counts on average.
+  if (state.hubLevel > 0 || canOpenHub(state)) options.push({ label: 'hub', targets: ['hub'], cost: hubCost(state), apply: (s) => s.hubLevel++ });
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
   options.push({ label: 'terrace', targets: ['terrace'], cost: terraceCost(state), apply: (s) => s.terraceLevel++ });
@@ -330,6 +339,9 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       finalBusLevel: 0,
       busShare: 0,
       busSeatSeconds: 0,
+      hubOpened: null,
+      finalHubLevel: 0,
+      cateringShare: 0,
       finalSupplier: 0,
       supplierBought: null,
       supplierTimes: [],
@@ -386,6 +398,8 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.finalTerraceLevel = state.terraceLevel;
     cycle.terraceBillMultiplier = seatingSplit(state).billMultiplier;
     cycle.finalBusLevel = state.busStopLevel;
+    cycle.finalHubLevel = state.hubLevel;
+    cycle.cateringShare = cateringIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     cycle.busShare = busIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     const split = incomeBreakdown(state);
     cycle.deliveryShare = split.delivery / Math.max(split.dineIn + split.delivery, 1e-300);
@@ -467,6 +481,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (best.label === 'roofBar') cycle.roofBarBought = time - cycle.startTime;
     if (best.label === 'supplier' && cycle.supplierBought === null) cycle.supplierBought = time - cycle.startTime;
     if (best.label === 'supplier') cycle.supplierTimes.push(time - cycle.startTime);
+    if (best.label === 'hub' && state.hubLevel === 0) cycle.hubOpened = time - cycle.startTime;
     if (best.label === 'bus' && state.busStopLevel === 0) cycle.busOpened = time - cycle.startTime;
     best.apply(state);
     if (lockedBefore >= 0 && state.dishLevels[lockedBefore] > 0) {

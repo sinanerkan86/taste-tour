@@ -92,6 +92,14 @@ import {
   upgradeHints,
   buyValet,
   BUS_STOP,
+  COURIER_HUB,
+  buyHubLevels,
+  cateringPayout,
+  convoySize,
+  newCatering,
+  stepCatering,
+  takeCatering,
+  type CateringState,
   busGroupSize,
   busPayout,
   buyBusStopLevels,
@@ -129,6 +137,9 @@ import { store } from '../store/StoreService';
 import { ChefsModal } from '../ui/ChefsModal';
 import { PantryModal } from '../ui/PantryModal';
 import { ShopModal } from '../ui/ShopModal';
+import { SavingsModal } from '../ui/SavingsModal';
+import { CateringModal } from '../ui/CateringModal';
+import { EdgeCues } from '../ui/EdgeCues';
 import { FONT, GAME_WIDTH, PALETTE, toCss } from '../config';
 import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, confetti, fireworksShow, floatingText, sparkle } from '../fx';
 import { notifications } from '../notifications';
@@ -148,7 +159,7 @@ import { DayStrip } from '../ui/DayStrip';
 import { TapCue } from '../ui/TapCue';
 import { PANEL_STRIP, UpgradePanel } from '../ui/UpgradePanel';
 import { WelcomeBackModal } from '../ui/WelcomeBackModal';
-import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, DELIVERY_SIGN, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
+import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, DELIVERY_SIGN, HUB_ANCHOR, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
 import { SpotMarkers } from '../view/SpotMarkers';
 import { RestaurantView } from '../view/RestaurantView';
 import { Decor } from '../view/decor';
@@ -168,6 +179,8 @@ const FIRST_BUS_SECONDS = 20;
 const MAX_BUS_RIDERS_SHOWN = 5;
 // HUD and panel draw above everything in the restaurant scene.
 const UI_DEPTH = 10000;
+// Seen once the player has dragged the view sideways (the edge chevrons stay away after that).
+const SIDEWAYS_HINT = 'sideways';
 const MONEY_PILL = { width: 380, height: 84 };
 const HUD_COIN: Point = { x: GAME_WIDTH / 2 + 20 - MONEY_PILL.width / 2, y: 70 };
 const CITY_PILL = { width: 270, height: 60 };
@@ -234,6 +247,11 @@ export class RestaurantScene extends Phaser.Scene {
   private dayStrip: DayStrip | null = null;
   private view!: RestaurantView;
   private spotMarkers!: SpotMarkers;
+  // The hub's catering board (kept while the game is open, never saved), the savings dialog, and the hints at the room's edges.
+  private catering: CateringState = newCatering();
+  private savingsModal: SavingsModal | null = null;
+  private cateringModal: CateringModal | null = null;
+  private edgeCues!: EdgeCues;
   private decor!: Decor;
   private decorShown = false;
   private panel!: UpgradePanel;
@@ -315,12 +333,16 @@ export class RestaurantScene extends Phaser.Scene {
     this.eventCountdown = EVENTS.firstGapSeconds;
     this.lastEvent = null;
     this.forcedEvent = null;
+    this.catering = newCatering();
+    this.savingsModal = null;
+    this.cateringModal = null;
     this.daySince = Infinity;
     // Dev-only shortcuts for testing: /?money=1e6, /?city=2 (look and prices of another city), /?vip=1 (VIP right away),
     // /?event=critic|tourBus|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
     // /?bus=20 (a bus stop of that level, the first bus in a few seconds), /?terrace=30&bar=1 (a roof terrace of that level),
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
-    // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier)
+    // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
+    // /?hub=10 (a courier hub of that level, with delivery opened), /?catering=1 (a catering order in a few seconds)
     if (import.meta.env.DEV) {
       const params = new URLSearchParams(location.search);
       const money = Number(params.get('money'));
@@ -339,6 +361,12 @@ export class RestaurantScene extends Phaser.Scene {
         this.economy.busStopLevel = bus;
         this.busCountdown = 3;
       }
+      const hub = Number(params.get('hub'));
+      if (Number.isInteger(hub) && hub > 0) {
+        this.economy.hubLevel = hub;
+        this.economy.deliveryLevel = Math.max(this.economy.deliveryLevel, COURIER_HUB.requiresDeliveryLevel);
+      }
+      if (params.has('catering') && this.economy.hubLevel > 0) this.catering.countdown = 3;
       const supplier = Number(params.get('supplier'));
       if (Number.isInteger(supplier) && supplier >= 0) this.economy.pantry.supplier = Math.min(supplier, PANTRY.suppliers.length - 1);
       if (params.has('pantry')) {
@@ -380,9 +408,10 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.buyParking(),
       () => this.buyValet(),
       () => this.buyBusStop(),
+      () => this.buyHub(),
       () => this.buyTerrace(),
       () => this.buyRoofBar(),
-      (id) => this.buySavings(id),
+      () => this.openSavings(),
       (id) => this.offerStaffHelp(id),
       () => this.restockPantry(),
       () => this.openPantry(),
@@ -402,6 +431,14 @@ export class RestaurantScene extends Phaser.Scene {
       this.refreshSpotMarkers();
     };
     this.spotMarkers = new SpotMarkers(this);
+    this.edgeCues = new EdgeCues(this, this.room, FX_DEPTH - 4, () => this.room.panTo(HUB_ANCHOR));
+    this.edgeCues.setSidewaysSeen(this.seenHints.includes(SIDEWAYS_HINT));
+    this.room.onSidewaysDrag = () => {
+      if (this.seenHints.includes(SIDEWAYS_HINT)) return;
+      this.seenHints.push(SIDEWAYS_HINT);
+      this.edgeCues.setSidewaysSeen(true);
+      void this.saveGame();
+    };
     this.panel.setDepth(UI_DEPTH);
     this.goalBar = new GoalBar(this, GAME_WIDTH / 2, ROOM.top + GOAL_BAR_Y, () => this.followGoal()).setDepth(FX_DEPTH - 3);
     this.eventBar = new EventBar(this, GAME_WIDTH / 2, ROOM.top + EVENT_BAR_Y).setDepth(FX_DEPTH - 3);
@@ -1415,6 +1452,8 @@ export class RestaurantScene extends Phaser.Scene {
     this.updateVip(delta / 1000);
     this.updateEvent(delta / 1000);
     this.updateBus(delta / 1000);
+    this.updateCatering(delta / 1000);
+    this.edgeCues.update(delta, time);
     this.updateAutoVan(delta / 1000);
     const flow = throughput(this.economy, viewFactor);
     // Couriers get the whole kitchen while the dining room is closed.
@@ -1439,6 +1478,7 @@ export class RestaurantScene extends Phaser.Scene {
         },
         parking: { level: this.economy.parkingLevel, valet: this.economy.valet, carShare: arrivals(this.economy).carShare },
         busStopLevel: this.economy.busStopLevel,
+        hubLevel: this.economy.hubLevel,
         pantry: { open: pantryUnlocked(this.economy), share: autoOrderActive(this.economy) ? 1 : pantryShare(this.economy) },
         terrace: { level: this.economy.terraceLevel, rate: terraceRate(this.economy), roofBar: this.economy.roofBar },
       },
@@ -1459,7 +1499,7 @@ export class RestaurantScene extends Phaser.Scene {
   // earns a tip; tips matter most before the restaurant runs itself.
   private createTapArea(): void {
     const area = this.add
-      .zone(0, WORLD.top - ROOM_MARGIN, GAME_WIDTH, WORLD.bottom - WORLD.top + ROOM_MARGIN * 2)
+      .zone(WORLD.left, WORLD.top - ROOM_MARGIN, WORLD.right - WORLD.left, WORLD.bottom - WORLD.top + ROOM_MARGIN * 2)
       .setOrigin(0)
       .setInteractive();
     area.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.room.startPress(pointer));
@@ -1467,6 +1507,12 @@ export class RestaurantScene extends Phaser.Scene {
 
   // A tap tips and, on a part of the restaurant, opens its upgrades; elsewhere it closes the drawer.
   private tapRoom(at: Point, screen: Point): void {
+    // A catering order waits on the hub: tapping the hub takes it.
+    if (this.view.hub.hasOrder && this.view.hub.covers(at)) {
+      sparkle(this, at.x, at.y, PALETTE.saffron, ROOM_FX_DEPTH);
+      this.offerCatering();
+      return;
+    }
     const spot = spotAt(at);
     if (spot) this.panel.showSpot(spot);
     else this.panel.close();
@@ -1580,7 +1626,8 @@ export class RestaurantScene extends Phaser.Scene {
   private buySavings(id: SavingsId): void {
     if (!buySavings(this.economy, id)) return;
     void this.saveGame();
-    this.panel.pulseSavings(id);
+    this.savingsModal?.pulse(id);
+    this.savingsModal?.refresh(this.economy);
     this.track('upgrades', 1);
     this.celebratePurchase();
     this.refreshUi();
@@ -1613,6 +1660,101 @@ export class RestaurantScene extends Phaser.Scene {
         this.note(t('banner.milestone', { name: t('row.busStop'), bonus: MILESTONE_BONUS.section }));
       }
     }
+    this.refreshUi();
+  }
+
+  // Opening the hub is celebrated and the room scrolls to it; the first catering order comes soon.
+  private buyHub(): void {
+    const level = this.economy.hubLevel;
+    const bought = buyHubLevels(this.economy, this.panel.buyAmount);
+    if (bought === 0) return;
+    void this.saveGame();
+    this.panel.pulseHub();
+    if (level === 0) {
+      this.celebrate(t('banner.hubOpen'), PALETTE.success);
+      this.catering = newCatering();
+      this.room.panTo(HUB_ANCHOR);
+    } else {
+      this.track('upgrades', bought);
+      this.celebratePurchase();
+      if (milestonesReached(this.economy.hubLevel) > milestonesReached(level)) {
+        this.note(t('banner.milestone', { name: t('row.hub'), bonus: MILESTONE_BONUS.section }));
+      }
+    }
+    this.refreshUi();
+  }
+
+  // The savings tracks live in a dialog of their own (one row in the Expand tab opens it).
+  private openSavings(): void {
+    if (this.savingsModal) return;
+    this.savingsModal = new SavingsModal(
+      this,
+      () => this.economy,
+      UI_DEPTH + 100,
+      (id) => this.buySavings(id),
+      () => {
+        this.savingsModal = null;
+      },
+    );
+  }
+
+  // The hub's catering board: an order every few minutes while the doors are open, gone again after a
+  // minute if nobody sends the convoy (no penalty).
+  private updateCatering(seconds: number): void {
+    if (this.economy.hubLevel <= 0) {
+      if (this.catering.order) {
+        this.catering.order = null;
+        this.view.hub.showOrder(null);
+      }
+      this.edgeCues.setOrder(null);
+      return;
+    }
+    const event = stepCatering(this.catering, seconds, this.open === true);
+    if (event === 'appeared' && this.catering.order) {
+      this.view.hub.showOrder(this.catering.order.flavor);
+      audio.play('unlock', 0.8);
+    } else if (event === 'expired') {
+      this.view.hub.showOrder(null);
+      this.cateringModal?.destroy();
+      this.cateringModal = null;
+    }
+    this.edgeCues.setOrder(this.catering.order ? this.view.hub.orderPoint : null);
+  }
+
+  // Tapping the order: send the convoy for the plain payout, or watch an ad first and get twice as much.
+  private offerCatering(): void {
+    const order = this.catering.order;
+    if (!order || this.cateringModal) return;
+    const payout = cateringPayout(this.economy, adPolicy.removed);
+    const modal = new CateringModal(this, { flavor: order.flavor, reward: `+${formatNumber(payout)}` }, UI_DEPTH + 100, (doubled) => {
+      this.cateringModal = null;
+      if (doubled && !adPolicy.removed) {
+        void this.watchAd('cateringDouble', () => this.sendConvoy(true));
+      } else this.sendConvoy(doubled);
+    });
+    this.cateringModal = modal;
+    modal.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.cateringModal === modal) this.cateringModal = null;
+    });
+  }
+
+  // The convoy leaves with the boxes and the payout comes in: coins, confetti and a banner of scooters.
+  private sendConvoy(doubled: boolean): void {
+    if (!takeCatering(this.catering)) return;
+    const payout = cateringPayout(this.economy, doubled);
+    earn(this.economy, payout);
+    this.dayEarned += payout;
+    audio.play('coin');
+    const at = this.view.hub.orderPoint;
+    this.view.hub.showOrder(null);
+    this.edgeCues.setOrder(null);
+    void this.view.hub.sendConvoy(convoySize(this.economy.hubLevel), 8 + Math.random() * 8);
+    confetti(this, at.x, at.y + 300, ROOM_FX_DEPTH);
+    sparkle(this, at.x, at.y + 200, PALETTE.saffron, ROOM_FX_DEPTH);
+    floatingText(this, at.x, at.y + 120, `+${formatNumber(payout)}`, PALETTE.saffron, 64, ROOM_FX_DEPTH);
+    for (let i = 0; i < 6; i++) this.time.delayedCall(i * 90, () => this.flyCoinToHud(this.room.toScreen({ x: at.x + Phaser.Math.Between(-60, 60), y: at.y + 260 })));
+    this.note(t('catering.sent'));
+    void this.saveGame();
     this.refreshUi();
   }
 
@@ -1744,6 +1886,7 @@ export class RestaurantScene extends Phaser.Scene {
     );
     this.starsText.setText(formatNumber(this.economy.stars, 0));
     this.panel.refresh(this.economy);
+    this.savingsModal?.refresh(this.economy);
     this.refreshSpotMarkers();
     this.refreshFranchise();
     this.refreshAdButtons();

@@ -180,6 +180,43 @@ export const BUS_STOP = {
   billFraction: 0.6,
 };
 
+// Courier hub: a garage on the plot next door that widens delivery. It needs delivery to be open (at a
+// level high enough to be worth the plot); each level adds scooters, so the couriers take more orders
+// when the kitchen has the capacity, and a wider delivery area means bigger orders, so an order pays a
+// larger share of a bill. While the game is open the hub also gets catering orders: a company lunch, a
+// wedding. Sending the convoy pays a lump sum of income (GDD 13).
+export const COURIER_HUB = {
+  requiresDeliveryLevel: 10,
+  // Cost to open the hub (in the city's cost scale), then the level curve of its scooters.
+  unlockCost: 3e8,
+  baseCost: 5e5,
+  costGrowth: 1.22,
+  // Courier rate multiplier: 1 + rateBonusPerLevel x level, up to maxRateBonus.
+  rateBonusPerLevel: 0.02,
+  maxRateBonus: 0.6,
+  // A delivery order pays this share of a dine-in bill: it rises from DELIVERY.billFraction to
+  // maxBillFraction over levelsForMaxBill levels.
+  maxBillFraction: 0.6,
+  levelsForMaxBill: 40,
+  catering: {
+    // Seconds before the first order after opening, then between orders (while the game is open), and how
+    // long an order waits on the board before it is gone (no penalty).
+    firstGapSeconds: 60,
+    gapSeconds: { min: 240, max: 360 },
+    expireSeconds: 60,
+    // A convoy pays this many seconds of income (at hub level 1), and more with each level, up to the cap.
+    baseSeconds: 20,
+    secondsPerLevel: 0.8,
+    maxSeconds: 45,
+    // Watching an ad multiplies the payout.
+    adMultiplier: 2,
+    // Scooters in the convoy.
+    convoy: { min: 3, max: 5 },
+  },
+};
+export type CateringFlavor = 'company' | 'wedding' | 'film' | 'party' | 'conference';
+export const CATERING_FLAVORS: CateringFlavor[] = ['company', 'wedding', 'film', 'party', 'conference'];
+
 // The restaurant's day while the game is open (GDD 6g): morning, a lunch rush, afternoon, a dinner
 // rush, night. Phases are fractions of the day (each ends at `end`); the rushes and the night change
 // only how many customers arrive at the entrance, so they matter most when the entrance is what

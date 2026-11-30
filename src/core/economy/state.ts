@@ -1,4 +1,4 @@
-import { ADS, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId } from './config';
+import { ADS, COURIER_HUB, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId } from './config';
 import { cityCostScale, cityPriceScale, scaledValue } from './formulas';
 import { incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabState, type PerkLevels } from './bonuses';
 import { newChefs, type ChefState } from './chefs';
@@ -55,6 +55,8 @@ export interface EconomyState {
   roofBar: boolean;
   // Bus stop level (0 = no stop yet); starts over with a franchise.
   busStopLevel: number;
+  // Courier hub level (0 = the plot is still for sale); starts over with a franchise.
+  hubLevel: number;
   // Seconds into the restaurant's day (see day.ts); it only runs while the game is open and survives franchises.
   dayTime: number;
   // Closing times passed so far (a counter for "once per day"), the cleanliness of the restaurant
@@ -95,6 +97,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     terraceLevel: 0,
     roofBar: false,
     busStopLevel: 0,
+    hubLevel: 0,
     dayTime: 0,
     dayIndex: 0,
     cleanProgress: 1,
@@ -251,7 +254,18 @@ export function reviewLengthFactor(state: EconomyState): number {
 
 // Delivery orders per second the couriers could take out (0 while delivery is closed).
 export function courierRate(state: EconomyState): number {
-  return scaledValue(DELIVERY.baseRate, state.deliveryLevel, MILESTONE_BONUS.section);
+  return scaledValue(DELIVERY.baseRate, state.deliveryLevel, MILESTONE_BONUS.section) * hubRateMultiplier(state);
+}
+
+// The hub's scooters: couriers take this many times more orders (1 without a hub).
+export function hubRateMultiplier(state: EconomyState): number {
+  return 1 + Math.min(COURIER_HUB.maxRateBonus, COURIER_HUB.rateBonusPerLevel * state.hubLevel);
+}
+
+// A delivery order pays this share of a dine-in bill: bigger orders from a wider delivery area as the hub grows.
+export function deliveryBillFraction(state: EconomyState): number {
+  const grown = Math.min(1, state.hubLevel / COURIER_HUB.levelsForMaxBill);
+  return DELIVERY.billFraction + (COURIER_HUB.maxBillFraction - DELIVERY.billFraction) * grown;
 }
 
 export interface DeliveryFlow {
@@ -284,7 +298,7 @@ export function incomeBreakdown(state: EconomyState, entranceFactor = 1): { dine
   const quality = 1 + specialties(state, entranceFactor > 0 ? entranceFactor : 1).kitchen.bonus;
   return {
     dineIn: throughput(state, entranceFactor).customersPerSecond * perBill * arrivals(state).billMultiplier * seatingSplit(state).billMultiplier * specialtyMultiplier(state, entranceFactor),
-    delivery: deliveryFlow(state, entranceFactor).ordersPerSecond * DELIVERY.billFraction * perBill * quality,
+    delivery: deliveryFlow(state, entranceFactor).ordersPerSecond * deliveryBillFraction(state) * perBill * quality,
   };
 }
 

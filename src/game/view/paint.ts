@@ -33,6 +33,40 @@ export function addArt(
   return image.setOrigin(originX / (image.width / ART_RES), originY / (image.height / ART_RES));
 }
 
+// A texture is split into pieces at most this wide (world units), so a wide strip of the world never
+// needs a texture bigger than low-end phones allow (4096 px at ART_RES 2).
+const STRIP_SEGMENT = 1000;
+
+// Paints a strip of the world from x0 to x1 (y from `top`) in pieces. `draw` paints in world x
+// coordinates and local y (0 at `top`), the same way for every piece; each piece shows its own window.
+export function addWideArt(
+  scene: Phaser.Scene,
+  key: string,
+  x0: number,
+  x1: number,
+  top: number,
+  height: number,
+  draw: (ctx: Ctx) => void,
+): Phaser.GameObjects.Image[] {
+  const images: Phaser.GameObjects.Image[] = [];
+  const count = Math.ceil((x1 - x0) / STRIP_SEGMENT);
+  const width = (x1 - x0) / count;
+  for (let i = 0; i < count; i++) {
+    const left = x0 + i * width;
+    const texture = paintTexture(scene, `${key}-${i}`, width, height, (ctx) => {
+      ctx.translate(-left, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, 0, width, height);
+      ctx.clip();
+      draw(ctx);
+      ctx.restore();
+    });
+    images.push(addArt(scene, left, top, texture, 0, 0));
+  }
+  return images;
+}
+
 export function rgba(color: number, alpha = 1): string {
   return `rgba(${(color >> 16) & 255},${(color >> 8) & 255},${color & 255},${alpha})`;
 }

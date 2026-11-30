@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
 import { ROOF, STAIR_DOOR } from './layout';
-import { type Ctx, bevelPanel, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
+import { type Ctx, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
 import type { CityTheme } from './themes';
 
 // Art of the roof terrace: the sky and skyline behind the building, the roof itself, the open-air
@@ -1374,170 +1374,595 @@ export function terracePlanterTexture(scene: Phaser.Scene, theme: CityTheme): st
   });
 }
 
-export const BAR = { w: 250, h: 230, ox: 125, oy: 214 };
+export const BAR = { w: 280, h: 250, ox: 140, oy: 234 };
+
+type BottleKind = 'wine' | 'slim' | 'decanter' | 'squat';
+
+// One glass bottle standing on y = baseY: a lit left edge, a dark right edge, a label, a cap and
+// a glass highlight. Bottle height includes the neck.
+function bottle(ctx: Ctx, x: number, baseY: number, w: number, h: number, color: string, kind: BottleKind, label: string): void {
+  const neckH = kind === 'squat' ? h * 0.22 : kind === 'decanter' ? h * 0.38 : h * 0.34;
+  const neckW = kind === 'squat' ? w * 0.4 : kind === 'decanter' ? w * 0.34 : w * 0.3;
+  const bodyH = h - neckH;
+  const top = baseY - h;
+  const shoulder = baseY - bodyH;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, baseY);
+  ctx.lineTo(x - w / 2, shoulder + (kind === 'wine' ? 6 : 3));
+  ctx.quadraticCurveTo(x - w / 2, shoulder, x - neckW / 2, shoulder - (kind === 'wine' ? 6 : 2));
+  ctx.lineTo(x - neckW / 2, top + 3);
+  ctx.lineTo(x + neckW / 2, top + 3);
+  ctx.lineTo(x + neckW / 2, shoulder - (kind === 'wine' ? 6 : 2));
+  ctx.quadraticCurveTo(x + w / 2, shoulder, x + w / 2, shoulder + (kind === 'wine' ? 6 : 3));
+  ctx.lineTo(x + w / 2, baseY);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, top, w, h);
+  // Glass shading: light edge on the left, deep edge on the right, a glow from the shelf light.
+  ctx.fillStyle = hGradient(ctx, x - w / 2, x + w / 2, [
+    [0, 'rgba(255,255,255,0.35)'],
+    [0.3, 'rgba(255,255,255,0)'],
+    [0.7, 'rgba(0,0,0,0.05)'],
+    [1, 'rgba(0,0,0,0.5)'],
+  ]);
+  ctx.fillRect(x - w / 2, top, w, h);
+  ctx.fillStyle = vGradient(ctx, baseY - h * 0.5, baseY, [
+    [0, 'rgba(255,200,120,0)'],
+    [1, 'rgba(255,200,120,0.3)'],
+  ]);
+  ctx.fillRect(x - w / 2, baseY - h * 0.5, w, h * 0.5);
+  // Label.
+  ctx.fillStyle = 'rgba(245,236,214,0.92)';
+  ctx.fillRect(x - w / 2, baseY - bodyH * 0.62, w, bodyH * 0.34);
+  ctx.fillStyle = label;
+  ctx.fillRect(x - w / 2, baseY - bodyH * 0.5, w, 1.6);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(x + w * 0.1, baseY - bodyH * 0.62, w * 0.4, bodyH * 0.34);
+  ctx.restore();
+  // Highlight streak and specular dot.
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(x - w / 2 + 1.6, shoulder + 3, 1.6, Math.max(2, bodyH * 0.28));
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.fillRect(x - neckW / 2 + 1, top + 5, 1.2, Math.max(2, neckH - 6));
+  // Cap or cork.
+  ctx.fillStyle = kind === 'decanter' ? '#d8dde2' : label;
+  roundRect(ctx, x - neckW / 2 - 0.4, top, neckW + 0.8, 4, 1.5);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(x - neckW / 2 + 0.6, top + 0.6, neckW * 0.4, 1);
+  // Contact shadow on the shelf.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ellipse(ctx, x + 1, baseY + 0.5, w * 0.55, 1.4);
+  ctx.fill();
+}
 
 // The roof bar is two pictures with the same size and origin so the bartender can stand between
-// them: the back (shelves with bottles, canopy and bulbs) and the front (the counter).
-// Origin: the middle of the counter's foot line.
+// them: the back (a lit back-bar cabinet with bottles, a striped canopy and bulbs) and the front
+// (the counter). Origin: the middle of the counter's foot line.
 export function roofBarBackTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `roof-bar-back-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
+  return paintTexture(scene, `roof-bar-back2-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
     ctx.translate(BAR.ox, BAR.oy);
-    // Back shelves with bottles (the bartender stands in front of them).
-    ctx.fillStyle = vGradient(ctx, -200, -60, [
-      [0, '#3a2a20'],
-      [1, '#5a4030'],
+    const wood = (amount: number, alpha = 1) => css(0x6a4226, amount, alpha);
+    // Soft floor shadow of the cabinet (it stands against the parapet).
+    floorShadow(ctx, 4, -34, 118, 8, 0.28);
+    // Cabinet carcass: dark stained wood, lit on the left, deep on the right.
+    ctx.fillStyle = hGradient(ctx, -112, 112, [
+      [0, wood(-0.1)],
+      [0.5, wood(-0.4)],
+      [1, wood(-0.62)],
     ]);
-    roundRect(ctx, -104, -200, 208, 150, 6);
+    roundRect(ctx, -112, -206, 224, 170, 5);
     ctx.fill();
-    // The shelf unit is a recess: shade under the canopy and along its left side (light from the left).
-    ctx.fillStyle = vGradient(ctx, -200, -150, [
+    // The recess: a warm backlit panel with a mirror sheen.
+    const rx = -100;
+    const rw = 200;
+    ctx.fillStyle = vGradient(ctx, -198, -40, [
+      [0, '#4a2c18'],
+      [0.5, '#3a2112'],
+      [1, '#24140a'],
+    ]);
+    roundRect(ctx, rx, -198, rw, 154, 3);
+    ctx.fill();
+    ctx.save();
+    roundRect(ctx, rx, -198, rw, 154, 3);
+    ctx.clip();
+    // Backlight glow, strongest behind each shelf.
+    ctx.fillStyle = radial(ctx, 0, -120, 0, 130, [
+      [0, rgba(WARM, 0.55)],
+      [0.6, rgba(WARM, 0.15)],
+      [1, rgba(WARM, 0)],
+    ]);
+    ctx.fillRect(rx, -198, rw, 154);
+    // Diagonal mirror glints.
+    ctx.fillStyle = 'rgba(255,240,210,0.12)';
+    ctx.beginPath();
+    ctx.moveTo(-70, -198);
+    ctx.lineTo(-48, -198);
+    ctx.lineTo(-96, -40);
+    ctx.lineTo(-118, -40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-30, -198);
+    ctx.lineTo(-22, -198);
+    ctx.lineTo(-70, -40);
+    ctx.lineTo(-78, -40);
+    ctx.closePath();
+    ctx.fill();
+    // Shade from the canopy and the left side.
+    ctx.fillStyle = vGradient(ctx, -198, -150, [
       [0, 'rgba(0,0,0,0.5)'],
       [1, 'rgba(0,0,0,0)'],
     ]);
-    ctx.fillRect(-104, -200, 208, 50);
-    ctx.fillStyle = hGradient(ctx, -104, -80, [
+    ctx.fillRect(rx, -198, rw, 48);
+    ctx.fillStyle = hGradient(ctx, rx, rx + 26, [
       [0, 'rgba(0,0,0,0.4)'],
       [1, 'rgba(0,0,0,0)'],
     ]);
-    ctx.fillRect(-104, -200, 24, 150);
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    ctx.fillRect(100, -198, 3, 146);
-    const colors = ['#2f8f55', '#c9a227', '#b5412c', '#d9d2c0', '#3f6fb0', '#7a4ca0'];
-    [-168, -128, -88].forEach((shelfY, row) => {
-      ctx.fillStyle = '#8a6240';
-      ctx.fillRect(-100, shelfY + 24, 200, 5);
-      for (let i = 0; i < 9; i++) {
-        const x = -90 + i * 22;
-        const h = 22 + ((i * 7 + row * 5) % 12);
-        ctx.fillStyle = colors[(i + row * 2) % colors.length];
-        roundRect(ctx, x - 5, shelfY + 24 - h, 10, h, 3);
-        ctx.fill();
-        ctx.fillRect(x - 2, shelfY + 24 - h - 8, 4, 9);
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.fillRect(x - 3, shelfY + 24 - h + 4, 2, h - 8);
+    ctx.fillRect(rx, -198, 26, 154);
+    ctx.restore();
+
+    // Three shelves: a light top face going back, a front edge, and a shadow below.
+    const palette = ['#2f8f55', '#d6a21e', '#b5412c', '#7fb8d6', '#3f6fb0', '#8a4ca0', '#c8742c', '#9bbf3a'];
+    const labels = ['#7a2a1c', '#1f4a7a', '#2a5a2c', '#6a2a6a'];
+    const kinds: BottleKind[] = ['wine', 'slim', 'decanter', 'squat'];
+    const shelves = [-168, -128, -94];
+    shelves.forEach((shelfY, row) => {
+      for (let i = 0; i < 8; i++) {
+        const x = -86 + i * 24.5 + (row % 2) * 4;
+        const pick = i * 3 + row * 5;
+        const kind = kinds[(i + row) % kinds.length];
+        const h = (kind === 'squat' ? 19 : kind === 'decanter' ? 26 : kind === 'slim' ? 31 : 28) + ((pick * 7) % 5);
+        const w = kind === 'squat' ? 15 : kind === 'decanter' ? 14 : kind === 'slim' ? 9 : 11;
+        bottle(ctx, x, shelfY, w, h, palette[pick % palette.length], kind, labels[pick % labels.length]);
       }
+      // Shelf board.
+      ctx.fillStyle = vGradient(ctx, shelfY, shelfY + 4, [
+        [0, '#e0b684'],
+        [1, '#b88a58'],
+      ]);
+      ctx.fillRect(rx - 2, shelfY, rw + 4, 4);
+      ctx.fillStyle = hGradient(ctx, rx, rx + rw, [
+        [0, '#9a6c3c'],
+        [1, '#5a3a1e'],
+      ]);
+      ctx.fillRect(rx - 2, shelfY + 4, rw + 4, 5);
+      ctx.fillStyle = 'rgba(255,240,210,0.6)';
+      ctx.fillRect(rx - 2, shelfY, rw + 4, 1);
+      ctx.fillStyle = vGradient(ctx, shelfY + 9, shelfY + 17, [
+        [0, 'rgba(0,0,0,0.38)'],
+        [1, 'rgba(0,0,0,0)'],
+      ]);
+      ctx.fillRect(rx, shelfY + 9, rw, 8);
     });
-    // Canopy on two posts.
-    ctx.fillStyle = css(theme.accent, 0.05);
+    // Cabinet frame: lit left post, shaded right post and a wood cornice.
+    ctx.fillStyle = hGradient(ctx, -112, -100, [
+      [0, wood(0.08)],
+      [1, wood(-0.2)],
+    ]);
+    ctx.fillRect(-112, -206, 12, 170);
+    ctx.fillStyle = hGradient(ctx, 100, 112, [
+      [0, wood(-0.5)],
+      [1, wood(-0.72)],
+    ]);
+    ctx.fillRect(100, -206, 12, 170);
+    ctx.fillStyle = 'rgba(255,225,180,0.35)';
+    ctx.fillRect(-111, -205, 1.5, 168);
+    ctx.fillStyle = vGradient(ctx, -208, -196, [
+      [0, wood(0.1)],
+      [1, wood(-0.35)],
+    ]);
+    roundRect(ctx, -116, -208, 232, 12, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,225,180,0.5)';
+    ctx.fillRect(-114, -207, 228, 1.4);
+
+    // Neon cocktail glass on the right post.
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const neon = css(theme.accent, 0.35);
+    ctx.shadowColor = css(theme.accent, 0.3);
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = neon;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-122, -190);
-    ctx.lineTo(122, -190);
-    ctx.lineTo(112, -214);
-    ctx.lineTo(-112, -214);
+    ctx.moveTo(86, -186);
+    ctx.lineTo(104, -186);
+    ctx.lineTo(95, -174);
+    ctx.closePath();
+    ctx.moveTo(95, -174);
+    ctx.lineTo(95, -166);
+    ctx.moveTo(90, -166);
+    ctx.lineTo(100, -166);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+
+    // Canopy: a slanted top face behind, a striped valance in front with a scalloped lower edge
+    // and a shadow under it, standing on two posts.
+    [-126, 126].forEach((px) => {
+      ctx.fillStyle = hGradient(ctx, px - 3, px + 3, [
+        [0, '#c9a062'],
+        [0.5, '#8a6230'],
+        [1, '#4a3014'],
+      ]);
+      ctx.fillRect(px - 3, -214, 6, 178);
+    });
+    ctx.fillStyle = vGradient(ctx, -234, -214, [
+      [0, css(theme.accent, 0.45)],
+      [1, css(theme.accent, 0.12)],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-118, -214);
+    ctx.lineTo(118, -214);
+    ctx.lineTo(108, -232);
+    ctx.lineTo(-108, -232);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = css(theme.accent, -0.15);
-    for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-108, -232, 216, 1.4);
+    const stripeW = 22;
+    const stripes = 12;
+    const left = -(stripes * stripeW) / 2;
+    for (let i = 0; i < stripes; i++) {
+      const x = left + i * stripeW;
+      ctx.fillStyle = hGradient(ctx, x, x + stripeW, [
+        [0, i % 2 ? '#fbf3e2' : css(theme.accent, 0.12)],
+        [1, i % 2 ? '#d8cdb2' : css(theme.accent, -0.22)],
+      ]);
+      ctx.fillRect(x, -214, stripeW, 16);
       ctx.beginPath();
-      ctx.moveTo(-122 + i * 20.4, -190);
-      ctx.lineTo(-122 + i * 20.4 + 20.4, -190);
-      ctx.lineTo(-122 + i * 20.4 + 10.2, -178);
+      ctx.moveTo(x, -198);
+      ctx.lineTo(x + stripeW, -198);
+      ctx.arc(x + stripeW / 2, -198, stripeW / 2, 0, Math.PI);
       ctx.closePath();
       ctx.fill();
     }
-    // Bulbs under the canopy.
-    for (let i = 0; i < 8; i++) {
-      const x = -96 + i * 27;
-      ctx.fillStyle = radial(ctx, x, -166, 0, 22, [
-        [0, rgba(WARM, 0.7)],
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(left, -214, stripes * stripeW, 1.4);
+    ctx.fillStyle = vGradient(ctx, -214, -198, [
+      [0, 'rgba(0,0,0,0)'],
+      [1, 'rgba(0,0,0,0.22)'],
+    ]);
+    ctx.fillRect(left, -214, stripes * stripeW, 16);
+    // Shadow under the canopy on the cabinet.
+    ctx.fillStyle = vGradient(ctx, -190, -176, [
+      [0, 'rgba(0,0,0,0.3)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    ctx.fillRect(-100, -190, 200, 14);
+    // String of bulbs along the valance with a warm glow.
+    for (let i = 0; i < 9; i++) {
+      const x = -104 + i * 26;
+      const y = -190 + Math.sin(((i + 0.5) / 9) * Math.PI * 0) + (i % 2 ? 4 : 0);
+      ctx.fillStyle = radial(ctx, x, y, 0, 24, [
+        [0, rgba(WARM, 0.75)],
+        [0.4, rgba(WARM, 0.25)],
         [1, rgba(WARM, 0)],
       ]);
-      ctx.fillRect(x - 22, -190, 44, 44);
-      ctx.fillStyle = '#fff3c4';
+      ctx.fillRect(x - 24, y - 24, 48, 48);
+      ctx.strokeStyle = 'rgba(40,30,20,0.7)';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.arc(x, -170, 4, 0, Math.PI * 2);
+      ctx.moveTo(x, y - 7);
+      ctx.lineTo(x, y - 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fff6d2';
+      ellipse(ctx, x, y, 3, 3.6);
+      ctx.fill();
+      ctx.fillStyle = '#fffdf0';
+      ellipse(ctx, x - 0.8, y - 1, 1, 1.2);
       ctx.fill();
     }
   });
 }
 
-export function roofBarFrontTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `roof-bar-front-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
-    ctx.translate(BAR.ox, BAR.oy);
-    floorShadow(ctx, 6, 0, 112, 12, 0.4);
-    // Counter body: a paneled front, lit on the left and shaded on the right, standing on a
-    // dark kick plate, with a brass foot rail in front.
-    ctx.fillStyle = hGradient(ctx, -112, 112, [
-      [0, css(theme.accent, -0.16)],
-      [0.5, css(theme.accent, -0.32)],
-      [1, css(theme.accent, -0.55)],
-    ]);
-    roundRect(ctx, -112, -64, 224, 64, 4);
-    ctx.fill();
-    for (let x = -102; x < 104; x += 52) {
-      bevelPanel(
-        ctx,
-        x,
-        -54,
-        44,
-        36,
-        hGradient(ctx, x, x + 44, [
-          [0, css(theme.accent, -0.22)],
-          [1, css(theme.accent, -0.44)],
-        ]),
-        'rgba(255,255,255,0.22)',
-        'rgba(0,0,0,0.35)',
-        2,
-        2,
-      );
-    }
-    ctx.fillStyle = '#1c1612';
-    ctx.fillRect(-112, -10, 224, 10);
-    ctx.fillStyle = vGradient(ctx, -9, -4, [
-      [0, '#f3dc9a'],
-      [0.5, '#b8902c'],
-      [1, '#6a4c10'],
-    ]);
-    roundRect(ctx, -118, -9, 236, 5, 2.5);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(-116, -4, 232, 2);
-    // Stone top in perspective: a lit top face going back, then a thick front lip.
-    ctx.fillStyle = vGradient(ctx, -86, -70, [
-      [0, '#fbf7ee'],
-      [1, '#dcd5c6'],
-    ]);
+// A small tumbler or cocktail glass on the counter, painted around its foot at (x, y).
+function counterGlass(ctx: Ctx, x: number, y: number, kind: 'tall' | 'coupe' | 'lowball', tint: string): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ellipse(ctx, x + 2, y, 8, 2.2);
+  ctx.fill();
+  if (kind === 'coupe') {
+    ctx.strokeStyle = 'rgba(225,240,248,0.9)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-114, -86);
-    ctx.lineTo(114, -86);
-    ctx.lineTo(122, -70);
-    ctx.lineTo(-122, -70);
+    ctx.moveTo(x, y - 2);
+    ctx.lineTo(x, y - 12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, 4.5, 1.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = tint;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 20);
+    ctx.lineTo(x + 7, y - 20);
+    ctx.quadraticCurveTo(x + 7, y - 11, x, y - 11);
+    ctx.quadraticCurveTo(x - 7, y - 11, x - 7, y - 20);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(120,110,95,0.3)';
+    ctx.strokeStyle = 'rgba(230,245,252,0.85)';
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-70, -80);
-    ctx.quadraticCurveTo(-20, -86, 40, -78);
     ctx.stroke();
-    ctx.fillStyle = hGradient(ctx, -122, 122, [
-      [0, '#e6dfd0'],
-      [0.5, '#c0b8a8'],
-      [1, '#8e8678'],
-    ]);
-    roundRect(ctx, -122, -70, 244, 9, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillRect(x - 5, y - 19, 1.4, 4);
+    return;
+  }
+  const h = kind === 'tall' ? 24 : 14;
+  const wTop = kind === 'tall' ? 6.5 : 8;
+  const wBottom = kind === 'tall' ? 5 : 7;
+  ctx.fillStyle = 'rgba(205,232,244,0.5)';
+  ctx.beginPath();
+  ctx.moveTo(x - wTop, y - h);
+  ctx.lineTo(x + wTop, y - h);
+  ctx.lineTo(x + wBottom, y);
+  ctx.lineTo(x - wBottom, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = tint;
+  ctx.beginPath();
+  ctx.moveTo(x - wTop + 1, y - h * 0.78);
+  ctx.lineTo(x + wTop - 1, y - h * 0.78);
+  ctx.lineTo(x + wBottom - 0.6, y - 1);
+  ctx.lineTo(x - wBottom + 0.6, y - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(235,248,255,0.9)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - wTop, y - h);
+  ctx.lineTo(x - wBottom, y);
+  ctx.lineTo(x + wBottom, y);
+  ctx.lineTo(x + wTop, y - h);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillRect(x - wTop + 1.6, y - h + 3, 1.4, h * 0.5);
+  ctx.strokeStyle = 'rgba(240,250,255,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(x, y - h, wTop, 1.6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  if (kind === 'tall') {
+    // A straw and a lime wheel on the rim.
+    ctx.strokeStyle = '#e8503c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y - 3);
+    ctx.lineTo(x + 4, y - h - 8);
+    ctx.stroke();
+    ctx.fillStyle = '#8cc43c';
+    ellipse(ctx, x - wTop + 1, y - h, 3.4, 3.4);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fillRect(-120, -70, 240, 1.5);
+    ctx.fillStyle = '#d4eb8a';
+    ellipse(ctx, x - wTop + 1, y - h, 2, 2);
+    ctx.fill();
+  }
+}
+
+export function roofBarFrontTexture(scene: Phaser.Scene, theme: CityTheme): string {
+  return paintTexture(scene, `roof-bar-front2-${theme.accent.toString(16)}`, BAR.w, BAR.h, (ctx) => {
+    ctx.translate(BAR.ox, BAR.oy);
+    floorShadow(ctx, 8, 2, 128, 12, 0.42);
+    // Counter body: vertical wood slats in the accent colour, lit from the left, with deep gaps,
+    // darker toward the floor, on a dark kick plate.
+    const body = { x: -118, y: -62, w: 236, h: 62 };
+    ctx.fillStyle = '#140d08';
+    roundRect(ctx, body.x, body.y, body.w, body.h, 4);
+    ctx.fill();
+    const slat = 11;
+    for (let x = body.x + 1; x < body.x + body.w - slat + 1; x += slat + 1.5) {
+      const t = (x - body.x) / body.w;
+      ctx.fillStyle = vGradient(ctx, body.y, body.y + body.h, [
+        [0, css(theme.accent, -0.12 - 0.3 * t)],
+        [1, css(theme.accent, -0.36 - 0.34 * t)],
+      ]);
+      ctx.fillRect(x, body.y + 1, slat, body.h - 10);
+      // Lit left edge and shaded right edge of each slat, plus grain.
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(x, body.y + 1, 1.6, body.h - 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(x + slat - 1.8, body.y + 1, 1.8, body.h - 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.1)';
+      ctx.fillRect(x + slat * 0.45, body.y + 3, 0.8, body.h - 16);
+    }
+    // Light falling off to the right and a warm bounce near the top.
+    ctx.fillStyle = hGradient(ctx, body.x, body.x + body.w, [
+      [0, 'rgba(255,230,180,0.12)'],
+      [0.5, 'rgba(0,0,0,0)'],
+      [1, 'rgba(0,0,0,0.3)'],
+    ]);
+    ctx.fillRect(body.x, body.y, body.w, body.h - 8);
+    // Shadow under the stone lip.
+    ctx.fillStyle = vGradient(ctx, body.y, body.y + 12, [
+      [0, 'rgba(0,0,0,0.5)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    ctx.fillRect(body.x, body.y, body.w, 12);
+    // Kick plate: brushed dark metal.
+    ctx.fillStyle = vGradient(ctx, -9, 0, [
+      [0, '#3a3e44'],
+      [1, '#14161a'],
+    ]);
+    ctx.fillRect(body.x, -9, body.w, 9);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(body.x, -9, body.w, 1);
+    // Brass foot rail with two brackets and a bright top.
+    [-96, 0, 96].forEach((bx) => {
+      ctx.fillStyle = hGradient(ctx, bx - 2, bx + 2, [
+        [0, '#e8cd86'],
+        [1, '#7a5a18'],
+      ]);
+      ctx.fillRect(bx - 2, -22, 4, 14);
+    });
+    ctx.fillStyle = vGradient(ctx, -26, -18, [
+      [0, '#fff0b8'],
+      [0.35, '#d9b04a'],
+      [0.7, '#8a6416'],
+      [1, '#4a3408'],
+    ]);
+    roundRect(ctx, -124, -26, 248, 7, 3.5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(-120, -25, 240, 1.2);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(-120, -61, 240, 3);
-    // Glasses on the counter.
-    [-70, -50, 62].forEach((x) => {
-      ctx.fillStyle = 'rgba(190,225,240,0.85)';
+    ctx.fillRect(-122, -18, 244, 1.5);
+
+    // Marble top: a lit top face going back, a thick front lip with a bright edge.
+    ctx.fillStyle = vGradient(ctx, -90, -70, [
+      [0, '#fffdf8'],
+      [1, '#ddd6c8'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-112, -90);
+    ctx.lineTo(112, -90);
+    ctx.lineTo(126, -70);
+    ctx.lineTo(-126, -70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    // Veins and a soft reflection of the sky.
+    ctx.strokeStyle = 'rgba(120,125,135,0.45)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-100, -88);
+    ctx.bezierCurveTo(-70, -82, -50, -90, -10, -76);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(30, -90);
+    ctx.bezierCurveTo(46, -84, 64, -80, 96, -72);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(140,145,155,0.28)';
+    ctx.beginPath();
+    ctx.moveTo(-40, -90);
+    ctx.bezierCurveTo(-30, -82, -20, -78, -18, -70);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(190,225,245,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(-60, -90);
+    ctx.lineTo(-30, -90);
+    ctx.lineTo(-48, -70);
+    ctx.lineTo(-84, -70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -126, 126, [
+      [0, 'rgba(255,255,255,0.2)'],
+      [0.6, 'rgba(0,0,0,0)'],
+      [1, 'rgba(0,0,0,0.14)'],
+    ]);
+    ctx.fillRect(-126, -90, 252, 20);
+    ctx.restore();
+    ctx.fillStyle = hGradient(ctx, -126, 126, [
+      [0, '#eee8da'],
+      [0.5, '#c8c0b0'],
+      [1, '#8a8274'],
+    ]);
+    roundRect(ctx, -126, -70, 252, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(-124, -70, 248, 1.6);
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillRect(-124, -61, 248, 2.5);
+
+    // Things on the counter, kept off the middle where the bartender stands.
+    // Succulent in a pot.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ellipse(ctx, -104, -76, 10, 2.4);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, -111, -97, [
+      [0, '#e2a67a'],
+      [1, '#8a4a2a'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(-111, -90);
+    ctx.lineTo(-97, -90);
+    ctx.lineTo(-99, -77);
+    ctx.lineTo(-109, -77);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e8b890';
+    ellipse(ctx, -104, -90, 7.4, 2);
+    ctx.fill();
+    [-1, 0, 1].forEach((d) => {
+      ctx.fillStyle = d === 0 ? '#5aa860' : '#3f8a4c';
       ctx.beginPath();
-      ctx.moveTo(x - 6, -96);
-      ctx.lineTo(x + 6, -96);
-      ctx.lineTo(x + 4, -74);
-      ctx.lineTo(x - 4, -74);
-      ctx.closePath();
+      ctx.ellipse(-104 + d * 5, -97 + Math.abs(d) * 2, 3, 7.5, d * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(-105 + d * 5, -98 + Math.abs(d) * 2, 0.9, 4.5, d * 0.5, 0, Math.PI * 2);
       ctx.fill();
     });
+    counterGlass(ctx, -76, -76, 'tall', 'rgba(245,160,60,0.8)');
+    counterGlass(ctx, -56, -75, 'coupe', 'rgba(235,90,120,0.85)');
+    // Steel shaker with a cap and a strainer top.
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ellipse(ctx, 50, -76, 9, 2.3);
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, 42, 58, [
+      [0, '#f6f8fa'],
+      [0.35, '#b8c0c8'],
+      [1, '#5a626a'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(42, -100);
+    ctx.lineTo(58, -100);
+    ctx.lineTo(55, -76);
+    ctx.lineTo(45, -76);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hGradient(ctx, 44, 56, [
+      [0, '#eef1f4'],
+      [1, '#6a727a'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(44, -100);
+    ctx.lineTo(56, -100);
+    ctx.lineTo(54, -108);
+    ctx.lineTo(46, -108);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#9aa2aa';
+    ctx.fillRect(48, -112, 4, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(44.5, -97, 1.4, 18);
+    // Bowl of lemons.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ellipse(ctx, 86, -76, 15, 3);
+    ctx.fill();
+    [[-5, -88], [4, -89], [-0.5, -93]].forEach(([dx, dy]) => {
+      ctx.fillStyle = radial(ctx, 86 + dx, dy, 0, 6.5, [
+        [0, '#fff08a'],
+        [1, '#d6a812'],
+      ], 86 + dx - 2, dy - 2);
+      ellipse(ctx, 86 + dx, dy, 6, 4.6);
+      ctx.fill();
+    });
+    ctx.fillStyle = hGradient(ctx, 72, 100, [
+      [0, '#f2f0ea'],
+      [0.5, '#c8c4b8'],
+      [1, '#7e7a70'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(72, -90);
+    ctx.lineTo(100, -90);
+    ctx.quadraticCurveTo(98, -77, 86, -77);
+    ctx.quadraticCurveTo(74, -77, 72, -90);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(72, -90.4, 28, 1.2);
+    counterGlass(ctx, 112, -75, 'lowball', 'rgba(210,120,50,0.85)');
   });
 }
 
 // A bar stool. Origin: the foot (22, 80).
 export function barStoolTexture(scene: Phaser.Scene, theme: CityTheme): string {
-  return paintTexture(scene, `roof-stool2-${theme.accent.toString(16)}`, 44, 84, (ctx) => {
+  return paintTexture(scene, `roof-stool3-${theme.accent.toString(16)}`, 44, 84, (ctx) => {
     ctx.translate(22, 80);
     floorShadow(ctx, 5, 0, 20, 4, 0.45);
     // Tubular legs: the back pair thinner and darker, the front pair lit on the left.

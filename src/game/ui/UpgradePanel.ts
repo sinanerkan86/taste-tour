@@ -451,6 +451,9 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   onMove: ((top: number) => void) | null = null;
   // Called when the drawer closes or another spot opens.
   onSpotChange: ((spot: Spot | null) => void) | null = null;
+  // Called when the drawer's mode changes or it is re-laid out: `tab` while a tab is open (the
+  // drawer covers the room from `restingTop`), `spot` while a spot is open, `closed` otherwise.
+  onOpenChange: ((kind: Mode['kind'], restingTop: number) => void) | null = null;
   // Whether the staff help ad may show (the scene keeps it off in the first minutes).
   staffHelpAllowed = false;
   private lastState: EconomyState | null = null;
@@ -598,6 +601,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.scene.tweens.killTweensOf(this);
     this.setY(this.restingTop);
     this.onMove?.(this.y);
+    this.onOpenChange?.(this.mode.kind, this.restingTop);
   }
 
   private setMode(mode: Mode): void {
@@ -614,6 +618,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       ease: 'Cubic.easeOut',
       onUpdate: () => this.onMove?.(this.y),
     });
+    this.onOpenChange?.(mode.kind, this.restingTop);
     if (this.openSpot !== spotBefore) this.onSpotChange?.(this.openSpot);
     if (mode.kind === 'tab') this.onTabChange?.(mode.tab);
     // Draw the new rows right away instead of on the next refresh tick.

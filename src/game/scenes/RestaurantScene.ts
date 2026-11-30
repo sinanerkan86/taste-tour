@@ -355,9 +355,14 @@ export class RestaurantScene extends Phaser.Scene {
       if (tab === 'lab' && this.hint && this.hintId === LAB_HINT) this.hint.close();
     };
     this.panel.onMove = (top) => this.placeCornerButtons(top);
+    // Any open drawer lets the view scroll the world's bottom (street, lot) above it; a spot
+    // also pans its part of the restaurant into the free band.
+    this.panel.onOpenChange = (kind, top) => {
+      if (kind === 'tab') this.room.setCovered(top);
+      else if (kind === 'closed') this.room.uncover();
+    };
     this.panel.onSpotChange = (spot) => {
       if (spot) this.room.reveal(SPOT_ANCHORS[spot], this.panel.restingTop);
-      else this.room.uncover();
       this.refreshSpotMarkers();
     };
     this.spotMarkers = new SpotMarkers(this);

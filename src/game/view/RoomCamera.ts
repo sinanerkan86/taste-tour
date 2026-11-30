@@ -167,6 +167,12 @@ export class RoomCamera {
     this.panTo({ x: point.x, y: point.y + (middle - wanted) / this.zoom });
   }
 
+  // A drawer covers the room below screen y `coveredFrom`: the view may scroll that much past the
+  // world's bottom. Only enlarges the allowed range, so the camera does not move.
+  setCovered(coveredFrom: number): void {
+    this.covered = Math.max(0, this.camera.y + this.camera.height - coveredFrom);
+  }
+
   // The drawer closed: the view returns inside the world if it had scrolled past its bottom.
   uncover(): void {
     if (this.covered === 0) return;

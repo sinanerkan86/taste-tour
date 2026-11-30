@@ -22,6 +22,7 @@ import {
   dayLength,
   dayPhase,
   newEconomy,
+  openProgress,
   phaseAt,
   prestige,
   setDayLength,
@@ -276,5 +277,14 @@ describe('opening hours and night cleaning', () => {
     expect(loaded.dayIndex).toBe(3);
     expect(loaded.nightCrewUsed).toBe(2);
     expect(prestige(loaded).cleanProgress).toBe(0.4);
+  });
+});
+
+describe('openProgress', () => {
+  it('runs from 0 at opening to 1 at closing and stays 1 while closed', () => {
+    expect(openProgress(0)).toBe(0);
+    expect(openProgress(DAY.openShare / 2)).toBeCloseTo(0.5);
+    expect(openProgress(DAY.openShare)).toBe(1);
+    expect(openProgress(0.95)).toBe(1);
   });
 });

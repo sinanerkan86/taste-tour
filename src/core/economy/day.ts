@@ -75,6 +75,12 @@ export function clockMinutes(fraction: number): number {
   return (close + ((fraction - DAY.openShare) / (1 - DAY.openShare)) * closedSpan) % (24 * 60);
 }
 
+// How far through the open hours the clock is: 0 at opening, 1 at closing (and during the closed
+// hours). The restaurant's dirt follows it (GDD 6h).
+export function openProgress(fraction: number): number {
+  return Math.min(1, Math.max(0, fraction / DAY.openShare));
+}
+
 // "HH:MM" for a fraction of the day.
 export function clockText(fraction: number): string {
   const total = Math.floor(clockMinutes(fraction)) % (24 * 60);

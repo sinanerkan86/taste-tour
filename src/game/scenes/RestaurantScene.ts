@@ -18,6 +18,9 @@ import {
   dayInfo,
   dayPhase,
   isOpen,
+  openProgress,
+  dayFraction,
+  cleanSeconds,
   isRushPhase,
   setDayLength,
   setDayPhase,
@@ -1298,7 +1301,7 @@ export class RestaurantScene extends Phaser.Scene {
     // Closed: once the last guest has left the staff cleans, and the doors open when it is done.
     const cleaning = !isOpen(this.economy) && this.view.guestsInside === 0;
     if (cleaning) advanceCleaning(this.economy, delta / 1000);
-    this.view.setCleaning(cleaning && !isOpen(this.economy));
+    this.view.setHousekeeping(isOpen(this.economy), openProgress(dayFraction(this.economy.dayTime)), cleaning, this.economy.cleanProgress, cleanSeconds(this.economy));
     const open = isOpen(this.economy);
     if (open !== this.open) this.setOpen(open);
     // No guests arrive while closed, but the room keeps its normal rates for the guests still inside.

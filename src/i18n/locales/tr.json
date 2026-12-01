@@ -563,5 +563,13 @@
   "row.bakeryMax": "Kafe hesapları +%{bonus} · tam dolu",
   "banner.bakeryOpen": "Fırın artık ortağın! Kafeye taze tepsiler yolda",
   "bakery.fresh": "Kafe için taze",
-  "bakery.partner": "ORTAK MI?"
+  "bakery.partner": "ORTAK MI?",
+  "name.title": "Restoranına bir ad ver",
+  "name.subtitle": "Adın kapının üstündeki tabelaya yazılır.",
+  "name.placeholder": "Restoran adı",
+  "name.confirm": "Kapıları aç!",
+  "name.save": "Kaydet",
+  "name.suggestions": "Altın Kaşık|Köşe Masa|Mutlu Tabak|Güneşli Sofra|Sıcak Fırın|Tuzu Biberi|Lezzet Durağı|Neşeli Çatal|Safran Evi|Minik Şölen",
+  "settings.name": "Restoran adı",
+  "banner.restaurantOpen": "{name} açıldı!"
 }

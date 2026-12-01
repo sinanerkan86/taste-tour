@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { FONT, GAME_WIDTH } from '../config';
+import { GAME_WIDTH } from '../config';
 import { ICON_COLORS, SIZE as ICON_SIZE, paintForeground } from '../../../tools/icon/paint';
 import { CROSSWALK, DOOR_WIDTH, DOOR_X, DRIVEWAYS, FRONT, PAINTED, STREET, WING_DRIVEWAYS } from './layout';
 import { type Ctx, addArt, addWideArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
+import { drawLines, fitName, nameKey, signText } from './nameArt';
 import type { StreetTheme } from './streetThemes';
 
 // The front of the restaurant and the street, painted like the room (2D canvas into textures):
@@ -48,6 +49,53 @@ export function streetTreeTexture(scene: Phaser.Scene, street: StreetTheme): str
 
 export function streetLampTexture(scene: Phaser.Scene): string {
   return paintTexture(scene, 'street-lamp', 120, 360, paintLamp);
+}
+
+// The name board's centre and size in the world, and where the name sits on it (right of the emblem).
+export const SIGN_BOARD = { x: (SIGN.left + SIGN.right) / 2, y: (SIGN.top + SIGN.bottom) / 2, left: SIGN.left, top: SIGN.top, width: SIGN.right - SIGN.left, height: SIGN.bottom - SIGN.top };
+
+// The raised gold letters of the restaurant's name, painted in world coordinates (the board's lamps give them their light).
+function paintSignName(ctx: Ctx, name: string | null): void {
+  const { left, right, top, bottom } = SIGN;
+  const ey = (top + bottom) / 2;
+  const textX = (left + 62 + right) / 2;
+  const maxWidth = right - left - 62 - 26;
+  const weight = '600';
+  const text = signText(name);
+  const layout = fitName(ctx, text, { weight, maxSize: 34, minSize: 15, maxWidth, maxHeight: bottom - top - 12, maxLines: 2 });
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  drawLines(ctx, layout, weight, textX, ey + 1, maxWidth, (line, x, y, size) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillText(line, x + 1.5, y + 2);
+    ctx.fillStyle = vGradient(ctx, y - size * 0.45, y + size * 0.45, [
+      [0, '#fff1c2'],
+      [0.5, '#f0c560'],
+      [1, '#b8862b'],
+    ]);
+    ctx.fillText(line, x, y);
+  });
+}
+
+// The name on the facade's board, a transparent texture the size of the board (origin: its top left corner).
+export function nameBoardTexture(scene: Phaser.Scene, name: string | null): string {
+  return paintTexture(scene, nameKey('name-board', name), SIGN.right - SIGN.left, SIGN.bottom - SIGN.top, (ctx) => {
+    ctx.translate(-SIGN.left, -SIGN.top);
+    paintSignName(ctx, name);
+  });
+}
+
+// Room around the board in the preview texture, for its shadow and top face.
+export const SIGN_PREVIEW_MARGIN = 24;
+
+// The whole board with a name, for the naming dialog's preview; it looks exactly like the facade's sign.
+export function signPreviewTexture(scene: Phaser.Scene, name: string | null): string {
+  const margin = SIGN_PREVIEW_MARGIN;
+  return paintTexture(scene, nameKey('name-preview', name), SIGN.right - SIGN.left + margin * 2, SIGN.bottom - SIGN.top + margin * 2, (ctx) => {
+    ctx.translate(margin - SIGN.left, margin - SIGN.top);
+    paintSignBoard(ctx);
+    paintSignName(ctx, name);
+  });
 }
 
 export function drawStreet(scene: Phaser.Scene, street: StreetTheme): void {
@@ -1074,6 +1122,15 @@ function paintSign(ctx: Ctx): void {
     ]);
     ctx.fillRect(x - 110, top - 20, 220, h + 40);
   });
+  paintSignBoard(ctx);
+  // The name itself is a separate texture on top (see nameBoardTexture), so it can change.
+  paintSignLamps(ctx);
+}
+
+// The board itself: a gold frame around a dark panel with the globe-chef emblem, no name yet.
+function paintSignBoard(ctx: Ctx): void {
+  const { left, right, top, bottom } = SIGN;
+  const h = bottom - top;
   // The board is a box standing proud of the wall: a soft shadow on the wall (down and right,
   // the light comes from the top left), a lit top face, a bevelled gold frame and a recessed panel.
   ctx.save();
@@ -1158,19 +1215,10 @@ function paintSign(ctx: Ctx): void {
   ctx.scale(size / ICON_SIZE, size / ICON_SIZE);
   paintForeground(ctx, 0.85);
   ctx.restore();
-  // Name in raised gold letters.
-  const textX = (left + 62 + right) / 2;
-  ctx.font = `600 34px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillText('TASTE TOUR', textX + 1.5, ey + 3);
-  ctx.fillStyle = vGradient(ctx, ey - 14, ey + 14, [
-    [0, '#fff1c2'],
-    [0.5, '#f0c560'],
-    [1, '#b8862b'],
-  ]);
-  ctx.fillText('TASTE TOUR', textX, ey + 1);
+}
+
+function paintSignLamps(ctx: Ctx): void {
+  const { left, right } = SIGN;
   // Lamps on goosenecks over the board, as small fixtures: a flange bolted to the coping, a
   // tubular neck, a conical shade (lit on the left) and the bulb glowing in its mouth.
   [left + 70, right - 70].forEach((x) => {

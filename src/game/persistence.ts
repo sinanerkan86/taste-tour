@@ -60,8 +60,8 @@ export class SaveManager {
     return json === null ? null : parseSave(json);
   }
 
-  save(economy: EconomyState, seenHints: string[] = []): Promise<void> {
-    return this.store.set(SAVE_KEY, serializeSave(createSave(economy, Date.now(), seenHints)));
+  save(economy: EconomyState, seenHints: string[] = [], restaurantName: string | null = null): Promise<void> {
+    return this.store.set(SAVE_KEY, serializeSave(createSave(economy, Date.now(), seenHints, restaurantName)));
   }
 
   clear(): Promise<void> {

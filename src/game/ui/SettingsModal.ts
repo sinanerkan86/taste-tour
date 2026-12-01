@@ -11,7 +11,9 @@ import { createModalCard, modalText } from './modalCard';
 import { plain } from './style';
 
 const CARD_WIDTH = 760;
-const CARD_HEIGHT = 1030;
+const CARD_HEIGHT = 1150;
+// The restaurant name button sits under the language buttons.
+const NAME_ROW = 120;
 // Extra room for the privacy options button, shown only to players who need it.
 const PRIVACY_ROW = 120;
 const ROW_GAP = 130;
@@ -21,8 +23,9 @@ type Toggle = 'sound' | 'music' | 'notifications';
 
 // Sound, music and reminder switches, the language and (where the law requires it) the ad privacy choices.
 export class SettingsModal extends Phaser.GameObjects.Container {
-  // onLanguageChange runs after a new language is chosen; the caller redraws its texts.
-  constructor(scene: Phaser.Scene, depth: number, onLanguageChange: () => void) {
+  // onLanguageChange runs after a new language is chosen; the caller redraws its texts. onRename opens the naming
+  // dialog (this one closes first); `restaurantName` is shown on its button.
+  constructor(scene: Phaser.Scene, depth: number, onLanguageChange: () => void, onRename: () => void, restaurantName: string) {
     super(scene, 0, 0);
     const privacy = ads.privacyOptionsRequired;
     const cardHeight = CARD_HEIGHT + (privacy ? PRIVACY_ROW : 0);
@@ -66,8 +69,14 @@ export class SettingsModal extends Phaser.GameObjects.Container {
     });
 
     const extras: Phaser.GameObjects.GameObject[] = [];
+    const rename = new Button(scene, cx, languageY + 110 + NAME_ROW, CARD_WIDTH - 140, 84, () => {
+      this.destroy();
+      onRename();
+    });
+    rename.setLabel(`${t('settings.name')}: ${restaurantName}`).setButtonStyle(BUTTON_STYLES.toggle);
+    extras.push(rename);
     if (privacy) {
-      const button = new Button(scene, cx, languageY + 110 + PRIVACY_ROW, 480, 84, () => void ads.showPrivacyOptions());
+      const button = new Button(scene, cx, languageY + 110 + NAME_ROW + PRIVACY_ROW, 480, 84, () => void ads.showPrivacyOptions());
       button.setLabel(t('settings.privacy')).setButtonStyle(BUTTON_STYLES.toggle);
       extras.push(button);
     }

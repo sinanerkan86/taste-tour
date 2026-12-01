@@ -31,6 +31,7 @@ import {
   type LabSlot,
   type ResearchId,
 } from './economy';
+import { sanitizeName } from './restaurantName';
 
 // 2: chef collection (saves from version 1 get the chef cards their past cities would have given).
 export const SAVE_VERSION = 2;
@@ -42,10 +43,13 @@ export interface SaveData {
   economy: EconomyState;
   // Ids of one-time hints the player has already seen.
   seenHints: string[];
+  // The player's name for the restaurant (the sign above the door); null until they have chosen one.
+  // It is their brand, so it stays through franchises.
+  restaurantName: string | null;
 }
 
-export function createSave(economy: EconomyState, now: number, seenHints: string[] = []): SaveData {
-  return { version: SAVE_VERSION, savedAt: now, economy, seenHints: [...seenHints] };
+export function createSave(economy: EconomyState, now: number, seenHints: string[] = [], restaurantName: string | null = null): SaveData {
+  return { version: SAVE_VERSION, savedAt: now, economy, seenHints: [...seenHints], restaurantName };
 }
 
 export function serializeSave(data: SaveData): string {
@@ -179,7 +183,7 @@ export function parseSave(json: string): SaveData | null {
 
   const seenHints = Array.isArray(data.seenHints) ? data.seenHints.filter((id) => typeof id === 'string') : [];
 
-  return { version: SAVE_VERSION, savedAt: finiteOr(data.savedAt, Date.now()), economy, seenHints };
+  return { version: SAVE_VERSION, savedAt: finiteOr(data.savedAt, Date.now()), economy, seenHints, restaurantName: sanitizeName(data.restaurantName) };
 }
 
 // A saved task list: known kinds only, sane numbers, at most `count` tasks.

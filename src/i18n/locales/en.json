@@ -563,5 +563,13 @@
   "row.bakeryMax": "Café bills +{bonus}% · fully stocked",
   "banner.bakeryOpen": "The bakery is your partner! Fresh trays are on their way to the café",
   "bakery.fresh": "Fresh for the café",
-  "bakery.partner": "PARTNER?"
+  "bakery.partner": "PARTNER?",
+  "name.title": "Name your restaurant",
+  "name.subtitle": "Your name goes on the sign above the door.",
+  "name.placeholder": "Restaurant name",
+  "name.confirm": "Open the doors!",
+  "name.save": "Save",
+  "name.suggestions": "The Golden Spoon|Corner Table|Happy Plate|Sunny Side Café|The Cozy Fork|Salt & Pepper|Little Feast|The Hungry Globe|Saffron House|Warm Oven",
+  "settings.name": "Restaurant name",
+  "banner.restaurantOpen": "{name} is open!"
 }

@@ -563,5 +563,13 @@
   "row.bakeryMax": "咖啡馆账单 +{bonus}% · 糕点满载",
   "banner.bakeryOpen": "面包店成了你的合作伙伴！新鲜托盘正送往咖啡馆",
   "bakery.fresh": "为咖啡馆新鲜出炉",
-  "bakery.partner": "合作吗？"
+  "bakery.partner": "合作吗？",
+  "name.title": "给你的餐厅起个名字",
+  "name.subtitle": "名字将挂在门上方的招牌上。",
+  "name.placeholder": "餐厅名称",
+  "name.confirm": "开门营业！",
+  "name.save": "保存",
+  "name.suggestions": "金汤匙餐厅|街角小桌|开心盘子|阳光小馆|暖炉厨房|盐与胡椒|小小盛宴|藏红花屋|美味环游|快乐餐桌",
+  "settings.name": "餐厅名称",
+  "banner.restaurantOpen": "{name}开张啦！"
 }

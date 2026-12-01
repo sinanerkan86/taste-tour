@@ -3,6 +3,7 @@ import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, PALETTE, fitHeight } from './game/config';
+import { keyboardGuard } from './game/keyboardGuard';
 import { setUpNativeApp } from './game/native';
 import { BootScene } from './game/scenes/BootScene';
 import { RestaurantScene } from './game/scenes/RestaurantScene';
@@ -25,10 +26,15 @@ const game = new Phaser.Game({
 });
 
 // Keep filling the screen when its usable height changes; the camera follows the new size.
-window.addEventListener('resize', () => {
+const refit = () => {
   const height = fitHeight();
   if (height !== game.scale.gameSize.height) game.scale.setGameSize(GAME_WIDTH, height);
+};
+// Not while the soft keyboard is up for a text field (see keyboardGuard.ts).
+window.addEventListener('resize', () => {
+  if (!keyboardGuard.blocked) refit();
 });
+keyboardGuard.attach(game, refit);
 
 setUpNativeApp(game);
 

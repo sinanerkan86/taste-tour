@@ -563,5 +563,13 @@
   "row.bakeryMax": "Additions du café +{bonus} % · plein de pâtisseries",
   "banner.bakeryOpen": "La boulangerie est votre partenaire ! Des plateaux frais arrivent au café",
   "bakery.fresh": "Frais pour le café",
-  "bakery.partner": "PARTENAIRE ?"
+  "bakery.partner": "PARTENAIRE ?",
+  "name.title": "Nommez votre restaurant",
+  "name.subtitle": "Votre nom sera affiché sur l’enseigne au-dessus de la porte.",
+  "name.placeholder": "Nom du restaurant",
+  "name.confirm": "Ouvrez les portes !",
+  "name.save": "Enregistrer",
+  "name.suggestions": "La Cuillère d’Or|Table du Coin|L’Assiette Gaie|Chez Soleil|Le Four Doré|Sel et Poivre|Petit Festin|La Fourchette|Maison Safran|Le Bon Appétit",
+  "settings.name": "Nom du restaurant",
+  "banner.restaurantOpen": "{name} est ouvert !"
 }

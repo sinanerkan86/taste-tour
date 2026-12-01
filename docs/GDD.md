@@ -141,6 +141,10 @@ A second floor on top of the dining room (built 2026-11-20), bought in the Expan
 
 A small card under the HUD always names the next goal with a progress bar: the next dish (money / unlock cost), then the first Chef Star (run reputation / star threshold), then "ready to open in <next city>". Tapping it goes where the goal is done: the dish row in the Menu tab, the bottleneck section, or the franchise dialog.
 
+## 5b. The restaurant's name (added 2026-12-01)
+
+On the first launch of a new game (and once for older saves) a dialog asks the player to name the restaurant before anything else: a live preview of the facade board, a text field (18 characters), a dice for a warm suggestion in the player's language and an "Open the doors!" button. The name goes on the board above the door and on the courier hub's signs; the view scrolls to the board, which lights up with a banner. It stays through franchises (each city is another branch) and can be changed in Settings. "Taste Tour" remains the game's name.
+
 ## 6. Prestige: Franchise
 
 - Sell the restaurant and start from scratch in a new city; earn permanent **Chef Stars** as a multiplier (+10% income each).

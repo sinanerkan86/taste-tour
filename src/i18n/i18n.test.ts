@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITIES } from '../core/economy';
+import { NAME_MAX, sanitizeName } from '../core/restaurantName';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
 import tr from './locales/tr.json';
@@ -18,6 +19,16 @@ describe('locales', () => {
     for (const [key, text] of Object.entries(en)) {
       const known = placeholders(text);
       for (const name of placeholders((locale as Record<string, string>)[key])) expect(known, key).toContain(name);
+    }
+  });
+
+  it.each(Object.entries({ en, ...OTHERS }))('%s has 8 to 12 restaurant name suggestions that fit a sign', (_, locale) => {
+    const names = (locale as Record<string, string>)['name.suggestions'].split('|');
+    expect(names.length).toBeGreaterThanOrEqual(8);
+    expect(names.length).toBeLessThanOrEqual(12);
+    for (const name of names) {
+      expect(Array.from(name).length, name).toBeLessThanOrEqual(NAME_MAX);
+      expect(sanitizeName(name)).toBe(name);
     }
   });
 

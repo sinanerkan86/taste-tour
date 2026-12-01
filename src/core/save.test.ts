@@ -12,6 +12,16 @@ describe('save', () => {
     expect(parsed).toEqual(createSave(economy, 1000, ['bottleneck']));
   });
 
+  it('keeps the restaurant name and repairs a broken one', () => {
+    const economy = newEconomy();
+    const named = parseSave(serializeSave(createSave(economy, 1, [], 'Altın Kaşık')));
+    expect(named!.restaurantName).toBe('Altın Kaşık');
+    expect(parseSave(JSON.stringify({ economy }))!.restaurantName).toBeNull();
+    expect(parseSave(JSON.stringify({ economy, restaurantName: 7 }))!.restaurantName).toBeNull();
+    expect(parseSave(JSON.stringify({ economy, restaurantName: '   ' }))!.restaurantName).toBeNull();
+    expect(parseSave(JSON.stringify({ economy, restaurantName: `  Big${' '.repeat(5)}${'x'.repeat(40)}` }))!.restaurantName).toBe('Big xxxxxxxxxxxxxx');
+  });
+
   it('rejects unusable data', () => {
     expect(parseSave('not json')).toBeNull();
     expect(parseSave('42')).toBeNull();

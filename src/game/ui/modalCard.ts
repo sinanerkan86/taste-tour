@@ -14,10 +14,11 @@ export interface ModalCard {
 }
 
 // The shared look of dialogs: a dim overlay that swallows taps, and a cream card with a red header.
-export function createModalCard(scene: Phaser.Scene, width: number, height: number, title: string): ModalCard {
+// `fixedTop` pins the card's top edge (a dialog with a text field stays clear of the soft keyboard) instead of centering it.
+export function createModalCard(scene: Phaser.Scene, width: number, height: number, title: string, fixedTop?: number): ModalCard {
   const dim = scene.add.rectangle(0, 0, GAME_WIDTH, MAX_GAME_HEIGHT, 0x000000, 0.55).setOrigin(0).setInteractive();
   const cx = GAME_WIDTH / 2;
-  const top = GAME_HEIGHT / 2 - 60 - height / 2;
+  const top = fixedTop ?? GAME_HEIGHT / 2 - 60 - height / 2;
   const card = scene.add.image(cx, top + height / 2, paintModalCard(scene, width, height)).setScale(1 / ART_RES);
   const titleText = scene.add.text(cx, top + HEADER_HEIGHT / 2 - 4, title, outlined(58)).setOrigin(0.5);
   titleText.setScale(Math.min(1, (width - 80) / titleText.width));

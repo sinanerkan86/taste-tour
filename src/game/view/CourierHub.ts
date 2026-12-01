@@ -14,6 +14,8 @@ import {
   cateringCardTexture,
   hubFrontTexture,
   hubLightTexture,
+  hubPlateTexture,
+  PLATE,
   hubRampTexture,
   hubRoofSignTexture,
   hubRoomTexture,
@@ -47,6 +49,10 @@ export class CourierHub {
   // Couriers that need a bay of their own (at least this many bays hold a scooter).
   private couriers = 0;
   private built = false;
+  // The pictures that carry the restaurant's name.
+  private signDay: Phaser.GameObjects.Image | null = null;
+  private signLit: Phaser.GameObjects.Image | null = null;
+  private plate: Phaser.GameObjects.Image | null = null;
   private readonly art: Phaser.GameObjects.GameObject[] = [];
   private readonly glows: Glow[] = [];
   // The scooter parked in each bay (null: none there, or it is out on the road).
@@ -65,6 +71,7 @@ export class CourierHub {
     private readonly theme: CityTheme,
     private readonly street: StreetTheme,
     streetLife: StreetLife,
+    private name: string | null = null,
   ) {
     this.direction = streetLife.direction(0);
     const random = Phaser.Math.RND;
@@ -73,6 +80,21 @@ export class CourierHub {
 
   get isOpen(): boolean {
     return this.level > 0;
+  }
+
+  // The restaurant has a new name: the roof sign (day and night) and the brand plate by the door repaint.
+  setName(name: string | null): void {
+    this.name = name;
+    if (!this.built || !this.signDay || !this.signLit || !this.plate) return;
+    const swap = (image: Phaser.GameObjects.Image, key: string) => {
+      const old = image.texture.key;
+      if (old === key) return;
+      image.setTexture(key);
+      this.scene.textures.remove(old);
+    };
+    swap(this.signDay, hubRoofSignTexture(this.scene, false, name));
+    swap(this.signLit, hubRoofSignTexture(this.scene, true, name));
+    swap(this.plate, hubPlateTexture(this.scene, name));
   }
 
   // Builds the garage the first time the level is above zero (with a pop when it was just bought), then
@@ -102,8 +124,7 @@ export class CourierHub {
       return object;
     };
     // The roof sign stands behind the coping; the room, the front wall and the apron follow the restaurant's depths.
-    const sign = hubRoofSignTexture(scene, false);
-    add(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, sign, ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(-998.7));
+    this.signDay = add(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, hubRoofSignTexture(scene, false, this.name), ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(-998.7));
     add(addArt(scene, ROOM_ORIGIN.x, ROOM_ORIGIN.y, hubRoomTexture(scene, this.theme), 0, 0).setDepth(-998.8));
     add(addArt(scene, FRONT_ORIGIN.x, FRONT_ORIGIN.y, hubFrontTexture(scene, this.street), 0, 0).setDepth(FRONT.faceTop));
     add(addArt(scene, RAMP_ORIGIN.x, RAMP_ORIGIN.y, hubRampTexture(scene, this.street), 0, 0).setDepth(-994));
@@ -132,7 +153,9 @@ export class CourierHub {
       this.glows.push({ image, strength });
       add(image);
     };
-    glow(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, hubRoofSignTexture(scene, true), ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(6090), 1);
+    this.signLit = addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, hubRoofSignTexture(scene, true, this.name), ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(6090);
+    glow(this.signLit, 1);
+    this.plate = add(addArt(scene, PLATE.x, PLATE.y, hubPlateTexture(scene, this.name), 0, 0).setDepth(FRONT.faceTop));
     const light = hubLightTexture(scene);
     glow(addArt(scene, HUB.doorX, 880, light, 150, 80).setDepth(6090).setScale(1.5), 0.8);
     glow(addArt(scene, 1478, 470, light, 150, 80).setDepth(6090).setScale(0.8), 0.9);

@@ -1,6 +1,7 @@
 import { FRONT, HUB, HUB_BOARD, HUB_PARKING, HUB_RAMP_X, PIER, STREET } from './layout';
 import { type Ctx, css, ellipse, floorShadow, hGradient, paintTexture, radial, roundRect, seeded, vGradient } from './paint';
 import type Phaser from 'phaser';
+import { drawLines, fitName, nameKey, signText } from './nameArt';
 import type { StreetTheme } from './streetThemes';
 import type { CityTheme } from './themes';
 
@@ -592,7 +593,7 @@ function paintFrontWall(ctx: Ctx, street: StreetTheme): void {
     ctx.fillRect(x, capTop - 6, 6, faceBottom - capTop + 4);
   });
   // The brand plate left of the opening: a red board with cream letters.
-  paintBrandPlate(ctx, left + 22, faceTop + 24, doorLeft - left - 52, 46);
+  paintBrandPlate(ctx, PLATE.x, PLATE.y, PLATE.w, PLATE.h);
   // Delivery pictograms on the right segment: a scooter and a parcel in a teal roundel.
   [doorRight + 52, doorRight + 130].forEach((cx, i) => {
     const cy = faceTop + 46;
@@ -643,14 +644,47 @@ function paintBrandPlate(ctx: Ctx, x: number, y: number, w: number, h: number): 
   ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.28)';
   ctx.fillRect(x + 8, y + 6, w - 16, 1.6);
-  ctx.fillStyle = '#fff3d6';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 17px "Fredoka", sans-serif';
-  ctx.fillText('TASTE TOUR', x + w / 2, y + h * 0.37);
-  ctx.fillStyle = '#ffd98a';
-  ctx.font = 'bold 14px "Fredoka", sans-serif';
-  ctx.fillText('EXPRESS', x + w / 2, y + h * 0.7);
+  // The letters come from hubPlateTexture, which carries the restaurant's name.
+}
+
+// The brand plate by the hub's door: the restaurant's name over EXPRESS, painted on a transparent texture
+// (origin: the plate's top left corner) that lies over the front wall's plate.
+export const PLATE = {
+  x: HUB.left - PIER + 22,
+  y: FRONT.faceTop + 24,
+  w: HUB.doorX - HUB.doorWidth / 2 - (HUB.left - PIER) - 52,
+  h: 46,
+} as const;
+
+export function hubPlateTexture(scene: Scene, name: string | null): string {
+  return paintTexture(scene, nameKey('hub-plate', name), PLATE.w, PLATE.h, (ctx) => {
+    const { w, h } = PLATE;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    paintHubName(ctx, name, w / 2, h * 0.37, w - 28, 20, 17, 10, (line, x, y) => {
+      ctx.fillStyle = '#fff3d6';
+      ctx.fillText(line, x, y);
+    });
+    ctx.fillStyle = '#ffd98a';
+    ctx.font = 'bold 14px "Fredoka", sans-serif';
+    ctx.fillText('EXPRESS', w / 2, h * 0.7);
+  });
+}
+
+// The restaurant's name on one line, shrunk to fit and squeezed as a last resort.
+function paintHubName(
+  ctx: Ctx,
+  name: string | null,
+  x: number,
+  y: number,
+  maxWidth: number,
+  maxHeight: number,
+  maxSize: number,
+  minSize: number,
+  paint: (line: string, x: number, y: number, size: number) => void,
+): void {
+  const layout = fitName(ctx, signText(name), { weight: 'bold', maxSize, minSize, maxWidth, maxHeight, maxLines: 1 });
+  drawLines(ctx, layout, 'bold', x, y, maxWidth, paint);
 }
 
 // --- Roof sign ---------------------------------------------------------------------------------
@@ -660,13 +694,13 @@ function paintBrandPlate(ctx: Ctx, x: number, y: number, w: number, h: number): 
 // Both textures share one canvas with room for the glow around the board.
 export const ROOF_SIGN_TEXTURE = { w: ROOF_SIGN.w + 240, h: ROOF_SIGN.h + 170, ox: (ROOF_SIGN.w + 240) / 2, oy: ROOF_SIGN.h + 150 } as const;
 
-export function hubRoofSignTexture(scene: Scene, lit: boolean): string {
+export function hubRoofSignTexture(scene: Scene, lit: boolean, name: string | null): string {
   const w = ROOF_SIGN.w;
   const h = ROOF_SIGN.h;
-  return paintTexture(scene, `hub-roof-sign-${lit ? 'lit' : 'day'}`, ROOF_SIGN_TEXTURE.w, ROOF_SIGN_TEXTURE.h, (ctx) => {
+  return paintTexture(scene, nameKey(`hub-roof-sign-${lit ? 'lit' : 'day'}`, name), ROOF_SIGN_TEXTURE.w, ROOF_SIGN_TEXTURE.h, (ctx) => {
     ctx.translate(ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy);
     if (lit) {
-      paintNeon(ctx, w, h);
+      paintNeon(ctx, w, h, name);
       return;
     }
     // Legs.
@@ -701,8 +735,7 @@ export function hubRoofSignTexture(scene: Scene, lit: boolean): string {
     ctx.fillStyle = '#fff3d6';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 32px "Fredoka", sans-serif';
-    ctx.fillText('TASTE TOUR', 30, top + 28);
+    paintHubName(ctx, name, 30, top + 26, 188, 34, 32, 14, (line, x, y) => ctx.fillText(line, x, y));
     ctx.fillStyle = '#ffd98a';
     ctx.font = 'bold 20px "Fredoka", sans-serif';
     ctx.fillText('EXPRESS', 30, top + 52);
@@ -1093,7 +1126,7 @@ function paintRoof(ctx: Ctx, theme: CityTheme): void {
 // The sign at night, painted for additive blending: a red halo around the board, a pool of light spilling onto the
 // roof below it and bright neon tubes (a hot white core inside a coloured glow) for the frame, the letters and the
 // scooter.
-function paintNeon(ctx: Ctx, w: number, h: number): void {
+function paintNeon(ctx: Ctx, w: number, h: number, name: string | null): void {
   const top = -h + 2;
   const bottom = -14;
   const cy = (top + bottom) / 2;
@@ -1163,7 +1196,11 @@ function paintNeon(ctx: Ctx, w: number, h: number): void {
     ctx.fillText(value, x, y);
     ctx.shadowBlur = 0;
   };
-  text('TASTE TOUR', 30, top + 28, 32, '#ff4a3a');
+  {
+    const maxWidth = 188;
+    const layout = fitName(ctx, signText(name), { weight: 'bold', maxSize: 32, minSize: 14, maxWidth, maxHeight: 34, maxLines: 1 });
+    drawLines(ctx, layout, 'bold', 30, top + 26, maxWidth, (line, x, y, size) => text(line, x, y, size, '#ff4a3a'));
+  }
   text('EXPRESS', 30, top + 52, 20, '#ffc24a');
   // The scooter pictogram as tubes.
   const sx = -w / 2 + 44;

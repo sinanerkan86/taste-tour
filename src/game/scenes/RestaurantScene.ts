@@ -186,6 +186,8 @@ import { Decor } from '../view/decor';
 import { audio } from '../audio';
 import type { WorldMapData } from './WorldMapScene';
 import { SettingsModal } from '../ui/SettingsModal';
+import { NameModal } from '../ui/NameModal';
+import { DEFAULT_NAME } from '../../core/restaurantName';
 import { chefHatIcon, dishIcon, gearIcon, giftIcon, globeIcon, shopIcon } from '../ui/icons';
 import { counterPill, glossyButton, outlined, paintHudAwning } from '../ui/style';
 import { ROOM_MARGIN, RoomCamera } from '../view/RoomCamera';
@@ -227,6 +229,8 @@ const WELCOME_BACK_MIN_SECONDS = 60;
 // The bottleneck tip appears this long into the first session.
 const BOTTLENECK_HINT_DELAY_MS = 4000;
 const BOTTLENECK_HINT = 'bottleneck';
+// The naming dialog opens this long after the scene is up (the loading screen fades out meanwhile).
+const NAME_DIALOG_DELAY_MS = 700;
 const FRANCHISE_FADE_MS = 600;
 const LAB_HINT = 'lab';
 // The day strip closes by itself after this long.
@@ -268,6 +272,11 @@ export interface RestaurantSceneData {
 export class RestaurantScene extends Phaser.Scene {
   private economy!: EconomyState;
   private seenHints: string[] = [];
+  // The player's name for the restaurant (null until chosen), whether a brand new game is starting, and whether the
+  // naming dialog still holds back the first tips.
+  private restaurantName: string | null = null;
+  private newGame = false;
+  private namePending = false;
   private hint: TapCue | null = null;
   private hintId: string | null = null;
   private dayStrip: DayStrip | null = null;
@@ -358,6 +367,9 @@ export class RestaurantScene extends Phaser.Scene {
     this.dailyModal = null;
     this.dailyAttention = null;
     this.seenHints = data.save?.seenHints ?? [];
+    this.restaurantName = data.save?.restaurantName ?? null;
+    this.newGame = !data.save;
+    this.namePending = false;
     this.hint = null;
     this.franchiseReady = null;
     this.vipCountdown = ADS.vipFirstGapSeconds;
@@ -440,7 +452,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.input.on('pointerdown', () => audio.unlock());
     const theme = cityTheme(cityConfig(this.economy.city).id);
     audio.setCity(cityConfig(this.economy.city).id);
-    this.view = new RestaurantView(this, theme, cityConfig(this.economy.city).dishes);
+    this.view = new RestaurantView(this, theme, cityConfig(this.economy.city).dishes, this.restaurantName);
     this.decor = new Decor(this, theme);
     // A note that floats away uncaught breaks the street musician's streak.
     this.view.busker.onMiss = () => {
@@ -515,7 +527,15 @@ export class RestaurantScene extends Phaser.Scene {
     void this.syncPurchases();
     if (data.save && !this.payOffline(offlineReward(this.economy, data.save.savedAt, Date.now()))) this.maybeOpenDaily();
     this.announcedResearch = new Set(finishedResearch(this.economy));
-    if (!this.seenHints.includes(BOTTLENECK_HINT)) this.time.delayedCall(BOTTLENECK_HINT_DELAY_MS, () => this.showBottleneckHint());
+    // A game without a name asks for one first (once the loading screen has gone); the first tip waits for it.
+    // Dev: /?name=1 asks again.
+    const askName = this.restaurantName === null || (import.meta.env.DEV && new URLSearchParams(location.search).has('name'));
+    if (askName) {
+      this.namePending = true;
+      this.time.delayedCall(NAME_DIALOG_DELAY_MS, () => this.openNameDialog(true));
+    } else if (!this.seenHints.includes(BOTTLENECK_HINT)) {
+      this.time.delayedCall(BOTTLENECK_HINT_DELAY_MS, () => this.showBottleneckHint());
+    }
     if (data.arrived) this.welcomeToCity();
     if (data.reopenSettings) this.openSettings();
   }
@@ -555,7 +575,7 @@ export class RestaurantScene extends Phaser.Scene {
   private franchise(perk: PerkId | null): void {
     if (!canFranchise(this.economy)) return;
     this.economy = prestige(this.economy, perk);
-    const save = createSave(this.economy, Date.now(), this.seenHints);
+    const save = createSave(this.economy, Date.now(), this.seenHints, this.restaurantName);
     void this.saveGame();
     this.input.enabled = false;
     this.cameras.cameras.forEach((camera) => camera.fadeOut(FRANCHISE_FADE_MS, 0, 0, 0));
@@ -573,18 +593,47 @@ export class RestaurantScene extends Phaser.Scene {
   }
 
   private openSettings(): void {
-    new SettingsModal(this, UI_DEPTH + 100, () => this.restartInNewLanguage());
+    new SettingsModal(this, UI_DEPTH + 100, () => this.restartInNewLanguage(), () => this.openNameDialog(false), this.restaurantName ?? DEFAULT_NAME);
+  }
+
+  // The naming dialog. First time (a new game, or a save from before names): it cannot be closed without a name and, for a
+  // new game, starts empty; later it is a rename from the settings.
+  private openNameDialog(first: boolean): void {
+    const initial = this.restaurantName ?? (this.newGame ? '' : DEFAULT_NAME);
+    new NameModal(this, UI_DEPTH + 200, initial, !first, (name) => this.nameChosen(name, first));
+  }
+
+  // The new name goes on the facade's board (and the hub's signs): the view scrolls to the board, which lights up.
+  private nameChosen(name: string, first: boolean): void {
+    this.restaurantName = name;
+    this.view.setRestaurantName(name);
+    void this.saveGame();
+    const board = this.view.nameBoard;
+    const show = () => {
+      board.celebrate();
+      this.celebrate(t('banner.restaurantOpen', { name }), PALETTE.success);
+    };
+    if (this.room.shows(board.anchor, 40)) {
+      show();
+    } else {
+      this.room.panTo(board.anchor);
+      this.time.delayedCall(PAN_MS + 50, show);
+    }
+    if (first && this.namePending) {
+      this.namePending = false;
+      if (!this.seenHints.includes(BOTTLENECK_HINT)) this.time.delayedCall(BOTTLENECK_HINT_DELAY_MS, () => this.showBottleneckHint());
+    }
   }
 
   // Every text is created in create(), so a new language simply restarts the scene with the game as it is.
   private restartInNewLanguage(): void {
-    const save = createSave(this.economy, Date.now(), this.seenHints);
+    const save = createSave(this.economy, Date.now(), this.seenHints, this.restaurantName);
     void this.saveGame();
     this.scene.restart({ save, reopenSettings: true } satisfies RestaurantSceneData);
   }
 
   private saveGame(): Promise<void> {
-    return saves.save(this.economy, this.seenHints);
+    return saves.save(this.economy, this.seenHints, this.restaurantName);
   }
 
   // Opens the drawer on a section's rows (the goal bar and the first tip use it).

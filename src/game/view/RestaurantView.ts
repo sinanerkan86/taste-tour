@@ -51,6 +51,7 @@ import {
   type Point,
 } from './layout';
 import { drawStreet } from './street';
+import { NameBoard } from './NameBoard';
 import { type Surroundings, drawSurroundings } from './surroundings';
 import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
@@ -345,6 +346,8 @@ export class RestaurantView {
   private readonly busStop: BusStop;
   // The courier hub on the right plot (couriers ride its scooters once it is open).
   readonly hub: CourierHub;
+  // The restaurant's name on the facade (the hub's signs follow it through setRestaurantName).
+  readonly nameBoard: NameBoard;
   // The sidewalk cafe on the left plot.
   readonly cafe: Cafe;
   // The bakery partnership next to the cafe.
@@ -371,12 +374,15 @@ export class RestaurantView {
     theme: CityTheme,
     // Dish ids of the city menu, in DISH_TIERS order (for the order bubbles).
     private readonly dishes: string[],
+    // The player's name for the restaurant (null: the signs say "Taste Tour").
+    restaurantName: string | null = null,
   ) {
     const art = drawRoom(scene, theme);
     this.terrace = new Terrace(scene, theme, { addPerson: (person) => this.addPerson(person) });
     this.terraceTables = this.terrace.seats.tables;
     this.terraceParasols = this.terrace.seats.parasols;
     drawStreet(scene, theme.street);
+    this.nameBoard = new NameBoard(scene, restaurantName);
     this.streetLife = new StreetLife(scene, theme.street);
     this.rain = new Rain(scene);
     this.streetLife.rain = this.rain;
@@ -386,7 +392,7 @@ export class RestaurantView {
       onArrived: (person) => void this.runCustomer(person),
     });
     this.surroundings = drawSurroundings(scene, theme, theme.street);
-    this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
+    this.hub = new CourierHub(scene, theme, theme.street, this.streetLife, restaurantName);
     this.cafe = new Cafe(scene, theme, theme.street);
     this.bakery = new Bakery(scene, { handOver: () => this.cafe.restock() });
     this.bakery.setBikeHider((visible) => this.surroundings.setBakeryBike(visible));
@@ -485,6 +491,12 @@ export class RestaurantView {
   }
 
   // The "Closed" sign hanging in the doorway: pass its text while closed, null while open.
+  // A new name for the facade's board and the hub's signs.
+  setRestaurantName(name: string | null): void {
+    this.nameBoard.setName(name);
+    this.hub.setName(name);
+  }
+
   setClosedSign(label: string | null): void {
     // The sidewalk cafe keeps the restaurant's hours: shutter down at night, chairs stacked.
     this.cafe.setOpenHours(label === null, true);

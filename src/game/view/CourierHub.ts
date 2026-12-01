@@ -8,6 +8,7 @@ import {
   FRONT_ORIGIN,
   RAMP_ORIGIN,
   ROOF_SIGN,
+  ROOF_SIGN_TEXTURE,
   ROOM_ORIGIN,
   cateringBubbleTexture,
   cateringCardTexture,
@@ -102,7 +103,7 @@ export class CourierHub {
     };
     // The roof sign stands behind the coping; the room, the front wall and the apron follow the restaurant's depths.
     const sign = hubRoofSignTexture(scene, false);
-    add(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, sign, (ROOF_SIGN.w + 80) / 2, ROOF_SIGN.h + 70).setDepth(-998.7));
+    add(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, sign, ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(-998.7));
     add(addArt(scene, ROOM_ORIGIN.x, ROOM_ORIGIN.y, hubRoomTexture(scene, this.theme), 0, 0).setDepth(-998.8));
     add(addArt(scene, FRONT_ORIGIN.x, FRONT_ORIGIN.y, hubFrontTexture(scene, this.street), 0, 0).setDepth(FRONT.faceTop));
     add(addArt(scene, RAMP_ORIGIN.x, RAMP_ORIGIN.y, hubRampTexture(scene, this.street), 0, 0).setDepth(-994));
@@ -131,12 +132,12 @@ export class CourierHub {
       this.glows.push({ image, strength });
       add(image);
     };
-    glow(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, hubRoofSignTexture(scene, true), (ROOF_SIGN.w + 80) / 2, ROOF_SIGN.h + 70).setDepth(5950), 1);
+    glow(addArt(scene, ROOF_SIGN.x, ROOF_SIGN.base, hubRoofSignTexture(scene, true), ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy).setDepth(6090), 1);
     const light = hubLightTexture(scene);
-    glow(addArt(scene, HUB.doorX, 880, light, 150, 80).setDepth(5950).setScale(1.5), 0.8);
-    glow(addArt(scene, 1478, 470, light, 150, 80).setDepth(5950).setScale(0.8), 0.9);
-    glow(addArt(scene, BOARD.x, BOARD.y + 20, light, 150, 80).setDepth(5950).setScale(0.9, 1.3), 0.8);
-    glow(addArt(scene, 1250, 540, light, 150, 80).setDepth(5950).setScale(0.9), 0.7);
+    glow(addArt(scene, HUB.doorX, 880, light, 150, 80).setDepth(6090).setScale(1.5), 0.8);
+    glow(addArt(scene, 1478, 470, light, 150, 80).setDepth(6090).setScale(0.8), 0.9);
+    glow(addArt(scene, BOARD.x, BOARD.y + 20, light, 150, 80).setDepth(6090).setScale(0.9, 1.3), 0.8);
+    glow(addArt(scene, 1250, 540, light, 150, 80).setDepth(6090).setScale(0.9), 0.7);
   }
 
   // The garage pops in when it is bought: it grows from the plot with a spark of confetti.

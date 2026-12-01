@@ -657,29 +657,16 @@ function paintBrandPlate(ctx: Ctx, x: number, y: number, w: number, h: number): 
 
 // A sign on the roof: two legs and a red board with a scooter. Origin: bottom centre (the coping line).
 // `lit` paints the neon outline in glowing colours (used by the night overlay).
+// Both textures share one canvas with room for the glow around the board.
+export const ROOF_SIGN_TEXTURE = { w: ROOF_SIGN.w + 240, h: ROOF_SIGN.h + 170, ox: (ROOF_SIGN.w + 240) / 2, oy: ROOF_SIGN.h + 150 } as const;
+
 export function hubRoofSignTexture(scene: Scene, lit: boolean): string {
   const w = ROOF_SIGN.w;
   const h = ROOF_SIGN.h;
-  return paintTexture(scene, `hub-roof-sign-${lit ? 'lit' : 'day'}`, w + 80, h + 80, (ctx) => {
-    ctx.translate((w + 80) / 2, h + 70);
+  return paintTexture(scene, `hub-roof-sign-${lit ? 'lit' : 'day'}`, ROOF_SIGN_TEXTURE.w, ROOF_SIGN_TEXTURE.h, (ctx) => {
+    ctx.translate(ROOF_SIGN_TEXTURE.ox, ROOF_SIGN_TEXTURE.oy);
     if (lit) {
-      // Soft light around the board only.
-      ctx.fillStyle = radial(ctx, 0, -h / 2 - 6, 20, w * 0.75, [
-        [0, 'rgba(255,90,70,0.55)'],
-        [0.5, 'rgba(255,90,70,0.2)'],
-        [1, 'rgba(255,90,70,0)'],
-      ]);
-      ctx.save();
-      ctx.scale(1, 0.62);
-      ctx.fillRect(-w, -h * 2.4, w * 2, h * 2.8);
-      ctx.restore();
-      ctx.strokeStyle = '#ffd1c2';
-      ctx.lineWidth = 5;
-      ctx.shadowColor = '#ff5a46';
-      ctx.shadowBlur = 16;
-      roundRect(ctx, -w / 2 + 8, -h + 10, w - 16, h - 34, 8);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      paintNeon(ctx, w, h);
       return;
     }
     // Legs.
@@ -1101,4 +1088,96 @@ function paintRoof(ctx: Ctx, theme: CityTheme): void {
   ctx.fillStyle = '#ff3b30';
   ellipse(ctx, 1664, 188, 2.6, 2.6);
   ctx.fill();
+}
+
+// The sign at night, painted for additive blending: a red halo around the board, a pool of light spilling onto the
+// roof below it and bright neon tubes (a hot white core inside a coloured glow) for the frame, the letters and the
+// scooter.
+function paintNeon(ctx: Ctx, w: number, h: number): void {
+  const top = -h + 2;
+  const bottom = -14;
+  const cy = (top + bottom) / 2;
+  // Halo in the air around the board.
+  ctx.save();
+  ctx.translate(0, cy);
+  ctx.scale(1, 0.55);
+  ctx.fillStyle = radial(ctx, 0, 0, 10, w * 0.78, [
+    [0, 'rgba(255,70,55,0.7)'],
+    [0.45, 'rgba(255,60,50,0.28)'],
+    [1, 'rgba(255,60,50,0)'],
+  ]);
+  ctx.fillRect(-w, -w, w * 2, w * 2);
+  ctx.restore();
+  // The board itself glows through its red.
+  ctx.fillStyle = 'rgba(255,50,40,0.3)';
+  roundRect(ctx, -w / 2, top, w, bottom - top, 12);
+  ctx.fill();
+  // Light spilling onto the roof deck in front of and under the sign.
+  ctx.save();
+  ctx.translate(0, 14);
+  ctx.scale(1, 0.2);
+  ctx.fillStyle = radial(ctx, 0, 0, 10, w * 0.7, [
+    [0, 'rgba(255,110,90,0.75)'],
+    [0.5, 'rgba(255,80,60,0.3)'],
+    [1, 'rgba(255,80,60,0)'],
+  ]);
+  ctx.fillRect(-w, -w, w * 2, w * 2);
+  ctx.restore();
+  // A tube: wide soft glow, a coloured tube and a hot core.
+  const tube = (draw: () => void, width: number) => {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = '#ff3b2f';
+    ctx.shadowBlur = 26;
+    ctx.strokeStyle = 'rgba(255,60,45,0.55)';
+    ctx.lineWidth = width + 8;
+    draw();
+    ctx.stroke();
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = '#ff5a48';
+    ctx.lineWidth = width + 2;
+    draw();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#fff4ee';
+    ctx.lineWidth = Math.max(1.6, width - 2);
+    draw();
+    ctx.stroke();
+  };
+  tube(() => {
+    roundRect(ctx, -w / 2 + 8, top + 8, w - 16, bottom - top - 16, 8);
+  }, 3.4);
+  // Letters: stroked outlines of the glyphs, as bent tubes.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = (value: string, x: number, y: number, size: number, color: string) => {
+    ctx.font = `bold ${size}px "Fredoka", sans-serif`;
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = color;
+    ctx.fillText(value, x, y);
+    ctx.fillText(value, x, y);
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#fff6ee';
+    ctx.fillText(value, x, y);
+    ctx.shadowBlur = 0;
+  };
+  text('TASTE TOUR', 30, top + 28, 32, '#ff4a3a');
+  text('EXPRESS', 30, top + 52, 20, '#ffc24a');
+  // The scooter pictogram as tubes.
+  const sx = -w / 2 + 44;
+  const sy = top + 40;
+  tube(() => {
+    ctx.beginPath();
+    ctx.moveTo(sx - 15, sy + 2);
+    ctx.lineTo(sx + 12, sy + 2);
+    ctx.lineTo(sx + 12, sy - 18);
+    ctx.moveTo(sx - 8, sy - 12);
+    ctx.lineTo(sx + 2, sy - 12);
+    ctx.moveTo(sx - 14, sy + 8);
+    ctx.arc(sx - 15, sy + 12, 5, 0, Math.PI * 2);
+    ctx.moveTo(sx + 20, sy + 12);
+    ctx.arc(sx + 14, sy + 12, 5, 0, Math.PI * 2);
+  }, 2.6);
 }

@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { FONT, GAME_WIDTH } from '../config';
 import { EDGE, FRONT, HUB, HUB_PASS, LOT, PAINTED, PIER, ROOF, WORLD } from './layout';
-import { ART_RES, shade, type Ctx, addArt, css, ellipse, hGradient, paintTexture, rgba, roundRect, seeded, vGradient } from './paint';
+import { ART_RES, type Ctx, addArt, css, ellipse, hGradient, paintTexture, rgba, roundRect, seeded, vGradient } from './paint';
 import { BAKERY, FACE_BOTTOM, HOUSE_HEIGHT, HOUSE_TOP, PLOT_BOTTOM, PLOT_TOP, PLOT_WIDTH, ROOFLINE_HEIGHT, SALE_BOARD, paintBakery, paintBakeryRoof, paintPlot, paintRoofline, paintWheat } from './plotArt';
 import { FACADE_TEXTURE_TOP, streetKey } from './street';
 import type { StreetTheme } from './streetThemes';
-import { BACKDROP_BOTTOM, SLAB_DROP, roofBackdropTexture, roofHazeTexture } from './terraceArt';
+import { SLAB_DROP, roofSideBackdropTexture } from './terraceArt';
 import type { CityTheme } from './themes';
 
 // What the world shows beside the building. The building is a box cut open at the front: its two outer
@@ -41,15 +41,10 @@ export interface Surroundings {
 
 export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: StreetTheme): Surroundings {
   const key = `surround-${streetKey(street)}-${theme.sky.toString(16)}-${theme.wall.toString(16)}`;
-  // Sky, haze and the far skyline: flipped copies of the terrace's own backdrop run on beside it, and a
-  // city of nearer buildings fills the sky down to the plots' roofs (no empty roof slab beside the building).
-  const tiles: [string, number, number][] = [
-    [roofBackdropTexture(scene, theme), ROOF.top, -1001.3],
-    [roofHazeTexture(scene, theme), ROOF.parapetTop - 150, -1001.2],
-  ];
+  // The sky and the far city of the terrace's backdrop continue on both sides (one skyline, same horizon, scale and
+  // haze); their towers run down behind the plots' roofs, which stand in front of them.
   [-1, 1].forEach((k) => {
-    tiles.forEach(([texture, y, depth]) => addArt(scene, k * GAME_WIDTH, y, texture, 0, 0).setFlipX(true).setDepth(depth));
-    addArt(scene, k * GAME_WIDTH, BACKDROP_BOTTOM, paintTexture(scene, `${key}-city-${k}`, GAME_WIDTH, SKYLINE_BOTTOM - BACKDROP_BOTTOM, (ctx) => paintCity(ctx, theme, k)), 0, 0).setDepth(-1001.1);
+    addArt(scene, k * GAME_WIDTH, ROOF.top, roofSideBackdropTexture(scene, theme, k as -1 | 1, HOUSE_TOP + 20), 0, 0).setDepth(-1001.3);
   });
 
   // Further houses past each plot.
@@ -641,57 +636,3 @@ function fadeRoof(ctx: Ctx, width: number, side: Side): void {
   ctx.fillRect(0, HOUSE_TOP - ROOFLINE_HEIGHT, width, ROOFLINE_HEIGHT);
 }
 
-// --- The city behind the plots -------------------------------------------------------------
-
-// The skyline's buildings stand on this line, just behind the roofs of the plots.
-const SKYLINE_BOTTOM = HOUSE_TOP;
-
-// Sky continuing from the terrace's backdrop (same colours at its lower edge) with two rows of hazy buildings,
-// a far one and a nearer one with lit windows, standing behind the roofs. y from BACKDROP_BOTTOM to SKYLINE_BOTTOM.
-function paintCity(ctx: Ctx, theme: CityTheme, side: number): void {
-  const height = SKYLINE_BOTTOM - BACKDROP_BOTTOM;
-  const random = seeded(theme.wall + 131 + side * 17);
-  // The backdrop's lower edge is its gradient end under a veil of haze: the same blend here, so there is no seam.
-  const channel = (a: number, b: number, shift: number) => Math.round((((a >> shift) & 255) * 0.45) + (((b >> shift) & 255) * 0.55));
-  const lit = shade(theme.sky, 0.55);
-  const seam = (channel(lit, theme.sky, 16) << 16) | (channel(lit, theme.sky, 8) << 8) | channel(lit, theme.sky, 0);
-  ctx.fillStyle = vGradient(ctx, 0, height, [
-    [0, rgba(seam, 1)],
-    [1, css(seam, 0.12)],
-  ]);
-  ctx.fillRect(0, 0, GAME_WIDTH, height);
-  const rows = [
-    { color: css(theme.sky, 0.28, 0.9), min: 60, max: 230, window: 'rgba(255,255,255,0.14)', gap: 4 },
-    { color: css(theme.tileA, -0.3, 0.96), min: 40, max: 150, window: 'rgba(255,217,140,0.7)', gap: 10 },
-  ];
-  rows.forEach((row, r) => {
-    for (let x = -10; x < GAME_WIDTH; ) {
-      const w = 54 + random() * 80;
-      const h = row.min + random() * (row.max - row.min);
-      const top = height - 30 - h + (r === 0 ? 0 : 20);
-      ctx.fillStyle = vGradient(ctx, top, height, [
-        [0, row.color],
-        [1, css(theme.sky, 0.45, 0.95)],
-      ]);
-      ctx.fillRect(x, top, w, height - top);
-      if (random() < 0.4) {
-        ctx.fillRect(x + w / 2 - 1.5, top - 24, 3, 26);
-      } else if (random() < 0.3) {
-        ctx.beginPath();
-        ctx.arc(x + w / 2, top, w * 0.32, Math.PI, 0);
-        ctx.fill();
-      }
-      ctx.fillStyle = row.window;
-      for (let wy = top + 12; wy < height - 40; wy += 17) {
-        for (let wx = x + 8; wx < x + w - 10; wx += 14) if (random() < 0.5) ctx.fillRect(wx, wy, 5, 8);
-      }
-      x += w + random() * row.gap;
-    }
-  });
-  // Haze at the foot, so the roofs stand in front of it.
-  ctx.fillStyle = vGradient(ctx, height - 90, height, [
-    [0, rgba(theme.sky, 0)],
-    [1, rgba(theme.sky, 0.5)],
-  ]);
-  ctx.fillRect(0, height - 90, GAME_WIDTH, 90);
-}

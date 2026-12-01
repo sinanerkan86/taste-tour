@@ -55,28 +55,35 @@ export function roofBackdropTexture(scene: Phaser.Scene, theme: CityTheme): stri
         ctx.fill();
       }
     }
-    // Far buildings, hazy and a little lighter than the sky's lower edge.
-    const far = css(theme.sky, -0.22, 0.85);
-    for (let x = -20; x < W; ) {
-      const w = 46 + random() * 70;
-      const h = 40 + random() * 120;
-      ctx.fillStyle = vGradient(ctx, BACKDROP_BOTTOM - h, BACKDROP_BOTTOM, [
-        [0, far],
-        [1, css(theme.sky, -0.1, 0.9)],
-      ]);
-      ctx.fillRect(x, BACKDROP_BOTTOM - h, w, h);
-      if (random() < 0.3) {
-        ctx.fillRect(x + w / 2 - 1.5, BACKDROP_BOTTOM - h - 26, 3, 28);
-      } else if (random() < 0.3) {
-        ctx.beginPath();
-        ctx.arc(x + w / 2, BACKDROP_BOTTOM - h, w * 0.35, Math.PI, 0);
+  });
+}
+
+// The sky of the terrace's backdrop continued beside the building (side -1 left, 1 right), down to `bottom` (behind the
+// roofs of the plots): the same gradient and clouds. The city that stands in it is painted by Skyline (skylineArt.ts).
+export function roofSideBackdropTexture(scene: Phaser.Scene, theme: CityTheme, side: -1 | 1, bottom: number): string {
+  return paintTexture(scene, `roof-side${side}-${themeKey(theme)}`, W, bottom - ROOF.top, (ctx) => {
+    ctx.translate(0, -ROOF.top);
+    const random = seeded(theme.wall + side * 977);
+    ctx.fillStyle = vGradient(ctx, ROOF.top, BACKDROP_BOTTOM, [
+      [0, css(theme.sky, -0.3)],
+      [0.5, css(theme.sky, -0.04)],
+      [1, css(theme.sky, 0.55)],
+    ]);
+    ctx.fillRect(0, ROOF.top, W, bottom - ROOF.top);
+    for (let i = 0; i < 7; i++) {
+      const cx = random() * W;
+      const cy = ROOF.top + 40 + random() * 190;
+      const size = 0.7 + random() * 0.9;
+      for (let p = 0; p < 5; p++) {
+        const px = cx + (p - 2) * 34 * size;
+        const py = cy + Math.sin(p * 1.7) * 8 * size;
+        ctx.fillStyle = radial(ctx, px, py, 0, 40 * size, [
+          [0, 'rgba(255,255,255,0.8)'],
+          [1, 'rgba(255,255,255,0)'],
+        ]);
+        ellipse(ctx, px, py, 52 * size, 22 * size);
         ctx.fill();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      for (let wy = BACKDROP_BOTTOM - h + 10; wy < BACKDROP_BOTTOM - 8; wy += 16) {
-        for (let wx = x + 8; wx < x + w - 8; wx += 14) if (random() < 0.55) ctx.fillRect(wx, wy, 5, 7);
-      }
-      x += w + random() * 6;
     }
   });
 }
@@ -94,46 +101,12 @@ export function roofHazeTexture(scene: Phaser.Scene, theme: CityTheme): string {
 
 // --- The roof ----------------------------------------------------------------------------
 
-// The nearby buildings that frame the roof: x, width, height above the back parapet.
-export const NEAR_BUILDINGS: [number, number, number][] = [
-  [-10, 92, 150],
-  [78, 70, 96],
-  [140, 84, 60],
-  [880, 80, 70],
-  [956, 70, 124],
-  [1020, 84, 168],
-];
-
-function building(ctx: Ctx, theme: CityTheme, x: number, w: number, top: number, bottom: number, random: () => number): void {
-  ctx.fillStyle = hGradient(ctx, x, x + w, [
-    [0, css(theme.tileA, -0.18)],
-    [1, css(theme.tileA, -0.4)],
-  ]);
-  ctx.fillRect(x, top, w, bottom - top);
-  // Roof edge and little rooftop boxes.
-  ctx.fillStyle = css(theme.tileA, -0.5);
-  ctx.fillRect(x - 2, top - 5, w + 4, 7);
-  if (random() < 0.7) ctx.fillRect(x + 8 + random() * (w - 36), top - 18, 22, 14);
-  // Lit and dark windows.
-  for (let wy = top + 14; wy < bottom - 10; wy += 22) {
-    for (let wx = x + 9; wx < x + w - 14; wx += 19) {
-      ctx.fillStyle = random() < 0.35 ? rgba(WARM, 0.85) : 'rgba(20,25,45,0.55)';
-      ctx.fillRect(wx, wy, 9, 13);
-    }
-  }
-}
-
-// The roof: nearby buildings framing the view, the back parapet, the tar-paper deck and the
+// The roof: the back parapet, the tar-paper deck and the
 // building's front edge. World y from BASE_TOP; the deck is plain until the terrace is opened.
 export function roofBaseTexture(scene: Phaser.Scene, theme: CityTheme): string {
   return paintTexture(scene, `roof-base-${themeKey(theme)}`, W, BASE_BOTTOM - BASE_TOP, (ctx) => {
     ctx.translate(0, -BASE_TOP);
     const random = seeded(theme.tileA + 7);
-    // Near buildings on both sides, so the skyline is framed.
-    [
-      ...NEAR_BUILDINGS,
-    ].forEach(([x, w, h]) => building(ctx, theme, x, w, ROOF.parapetTop - h, ROOF.parapetTop + 30, random));
-
     // Back parapet: coping, wall face with pilasters, and its shadow on the deck.
     const faceTop = ROOF.parapetTop + 14;
     ctx.fillStyle = vGradient(ctx, faceTop, ROOF.deckTop, [

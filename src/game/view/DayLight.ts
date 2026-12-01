@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DAY } from '../../core/economy';
 import { GAME_WIDTH } from '../config';
-import { AC, BACKDROP_BOTTOM, NEAR_BUILDINGS, TANK } from './terraceArt';
+import { BACKDROP_BOTTOM } from './terraceArt';
 import { DOOR_X, FRONT, PAINTED, ROOF, WORLD } from './layout';
 import { ART_RES, type Ctx, addArt, paintTexture, radial, rgba, seeded, vGradient } from './paint';
 import { LAMPS } from './street';
@@ -119,7 +119,8 @@ export class DayLight {
   private readonly room: Phaser.GameObjects.Rectangle;
   private readonly roof: Phaser.GameObjects.Rectangle;
   private readonly skyWarm: Phaser.GameObjects.Image;
-  private readonly skyNight: Phaser.GameObjects.Rectangle;
+  // The night sky behind the terrace, and beside the building (below the painted city there, which has its own night tint).
+  private readonly skyNight: Phaser.GameObjects.Rectangle[] = [];
   // The sky behind the plots below the terrace's backdrop (the city skyline), tinted the same way.
   private readonly lowWarm: Phaser.GameObjects.Rectangle;
   private readonly lowNight: Phaser.GameObjects.Rectangle;
@@ -129,6 +130,9 @@ export class DayLight {
   // Glow layers and the strength each one has at full lamps.
   private readonly glows: { image: Phaser.GameObjects.Image; strength: number }[] = [];
   private pulse = 1;
+  // How dark the sky is now (0 to 1), for the sky's own night life (moon, stars).
+  night = 0;
+  warm = 0;
 
   constructor(scene: Phaser.Scene, seed: number) {
     const x = LEFT;
@@ -157,8 +161,12 @@ export class DayLight {
     // The sky is as wide as the surroundings, so the strips beside the building follow the day too.
     const wide = WIDTH / GAME_WIDTH;
     this.skyWarm = addArt(scene, LEFT, ROOF.top, gradient, 0, 0).setScale(wide / ART_RES, 1 / ART_RES).setDepth(SKY_DEPTH).setTint(WARM_SKY).setAlpha(0);
-    this.skyNight = scene.add.rectangle(LEFT, ROOF.top, WIDTH, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(SKY_DEPTH + 0.01).setAlpha(0);
-    const lowHeight = HOUSE_TOP - BACKDROP_BOTTOM;
+    [
+      [LEFT, -LEFT, -1001.05],
+      [0, GAME_WIDTH, SKY_DEPTH + 0.01],
+      [GAME_WIDTH, LEFT + WIDTH - GAME_WIDTH, -1001.05],
+    ].forEach(([rx, rw, depth]) => this.skyNight.push(scene.add.rectangle(rx, ROOF.top, rw, skyHeight, NIGHT_SKY).setOrigin(0).setDepth(depth).setAlpha(0)));
+    const lowHeight = HOUSE_TOP + 20 - BACKDROP_BOTTOM;
     this.lowWarm = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, WARM_SKY).setOrigin(0).setDepth(-1001.02).setAlpha(0);
     this.lowNight = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, NIGHT_SKY).setOrigin(0).setDepth(-1001.01).setAlpha(0);
     this.stars = addArt(scene, LEFT, ROOF.top, paintTexture(scene, `day-stars-${seed}`, WIDTH, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
@@ -219,9 +227,6 @@ export class DayLight {
       this.glows.push({ image, strength: i === 0 ? 0.95 : 0.7 });
     });
 
-    // Lit windows of the nearby buildings, drawn above the dark layers.
-    const windows = paintTexture(scene, 'day-windows', GAME_WIDTH, 260, (ctx) => paintWindows(ctx, seed));
-    this.addGlow(scene, windows, 0, ROOF.parapetTop - 230, 1, 1, 0, 0);
     this.update(0);
   }
 
@@ -241,9 +246,11 @@ export class DayLight {
     this.room.setFillStyle(key.room);
     this.outdoors.forEach((rect) => rect.setFillStyle(key.out));
     this.skyWarm.setAlpha(key.warm * 0.8);
-    this.skyNight.setAlpha(key.night * 0.88);
+    this.skyNight.forEach((rect) => rect.setAlpha(key.night * 0.88));
     this.lowWarm.setAlpha(key.warm * 0.8);
     this.lowNight.setAlpha(key.night * 0.88);
+    this.night = key.night;
+    this.warm = key.warm;
     this.stars.setAlpha(Math.max(0, key.night * 1.25 - 0.25));
     this.windowWarm.setAlpha(key.warm * 0.55);
     this.windowNight.setAlpha(key.night * 0.9);
@@ -272,34 +279,3 @@ function paintStars(ctx: Ctx, height: number, seed: number): void {
   }
 }
 
-// Lit windows on the nearby buildings, on the same grid as the painted ones. World y from
-// ROOF.parapetTop - 230.
-function paintWindows(ctx: Ctx, seed: number): void {
-  const origin = ROOF.parapetTop - 230;
-  ctx.translate(0, -origin);
-  const random = seeded(seed + 5);
-  const boxes = [
-    // The water tank and the air conditioners stand in front of the buildings, so their windows stay dark.
-    { x: 78 - TANK.ox - 6, y: ROOF.deckTop + 6 - TANK.oy - 6, w: TANK.w + 12, h: TANK.oy + 6 },
-    { x: 1000 - AC.ox - 6, y: ROOF.deckTop + 6 - AC.oy - 6, w: AC.w + 12, h: AC.oy + 6 },
-  ];
-  NEAR_BUILDINGS.forEach(([x, w, h]) => {
-    const top = ROOF.parapetTop - h;
-    const bottom = ROOF.parapetTop + 30;
-    for (let wy = top + 14; wy < bottom - 10; wy += 22) {
-      for (let wx = x + 9; wx < x + w - 14; wx += 19) {
-        const lit = random() < 0.5;
-        const hidden = boxes.some((b) => wx + 9 > b.x && wx < b.x + b.w && wy + 13 > b.y && wy < b.y + b.h);
-        // Below the parapet's coping the buildings are hidden by the wall.
-        if (!lit || hidden || wy + 13 > ROOF.parapetTop + 12) continue;
-        ctx.fillStyle = radial(ctx, wx + 4.5, wy + 6.5, 0, 16, [
-          [0, 'rgba(255,217,140,0.55)'],
-          [1, 'rgba(255,217,140,0)'],
-        ]);
-        ctx.fillRect(wx - 12, wy - 10, 33, 33);
-        ctx.fillStyle = 'rgba(255,226,160,0.95)';
-        ctx.fillRect(wx, wy, 9, 13);
-      }
-    }
-  });
-}

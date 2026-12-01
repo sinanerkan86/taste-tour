@@ -28,6 +28,8 @@ export interface RoomArt {
 }
 
 // The painted background reaches past the room so zooming out shows more wall and floor.
+// Dining chairs are shown a little bigger than painted, so the seat is at a seated guest's hips.
+const CHAIR_SCALE = 1.3;
 const BG_TOP = ROOM.top - ROOM_MARGIN;
 const BG_BOTTOM = ROOM.bottom + ROOM_MARGIN;
 const TILE = 45;
@@ -72,7 +74,7 @@ export function drawRoom(scene: Phaser.Scene, theme: CityTheme): RoomArt {
     const scale = depthScale(t.y) / ART_RES;
     // Chairs face the table: the left one looks right, the right one is the same picture flipped.
     [-1, 1].forEach((side) =>
-      art.chairs.push(addArt(scene, t.x + side * SEAT_OFFSET_X, t.y, chairKey, 32, 80).setDepth(t.y - 30).setScale(scale).setFlipX(side > 0)),
+      art.chairs.push(addArt(scene, t.x + side * SEAT_OFFSET_X, t.y, chairKey, 32, 80).setDepth(t.y - 30).setScale(scale * CHAIR_SCALE).setFlipX(side > 0)),
     );
     art.tables.push(addArt(scene, t.x, t.y, tableTexture(scene, theme, t.y, false), TABLE_ART.ox, TABLE_ART.oy).setDepth(t.y + 1).setScale(scale));
   });

@@ -6,6 +6,8 @@ type Graphics = Phaser.GameObjects.Graphics;
 
 // Look of the restaurant in one city: colors for the room and a landmark for the wall poster.
 export interface CityTheme {
+  // The city's id (for the skyline and other per-city art).
+  id?: string;
   wall: number;
   tileA: number;
   tileB: number;
@@ -274,5 +276,6 @@ export const CITY_THEMES: Record<string, CityTheme> = {
 };
 
 export function cityTheme(cityId: string): CityTheme {
-  return CITY_THEMES[cityId] ?? CITY_THEMES.istanbul;
+  const theme = CITY_THEMES[cityId] ?? CITY_THEMES.istanbul;
+  return { ...theme, id: CITY_THEMES[cityId] ? cityId : 'istanbul' };
 }

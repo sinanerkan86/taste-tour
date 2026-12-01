@@ -45,6 +45,8 @@ import type { CityTheme } from './themes';
 // in the room's back wall. The roof bar adds a counter with a bartender.
 
 // How big the landmark is on the skyline compared with the wall poster.
+// The terrace chairs are painted small; they are shown this much bigger, so the seat is at a standing person's knee height and the back clearly rises above it.
+const TERRACE_CHAIR_SCALE = 1.45;
 const LANDMARK_SCALE = 2.5;
 const LANDMARK_X = 640;
 const FADE_MS = 700;
@@ -135,7 +137,7 @@ export class Terrace {
     const parasol = parasolTexture(scene, theme);
     TERRACE_TABLES.forEach((t) => {
       const scale = depthScale(t.y) / ART_RES;
-      [-1, 1].forEach((side) => this.seats.chairs.push(addArt(scene, t.x + side * 78, t.y, chair, 32, 80).setDepth(t.y - 30).setScale(scale).setFlipX(side > 0)));
+      [-1, 1].forEach((side) => this.seats.chairs.push(addArt(scene, t.x + side * 78, t.y, chair, 32, 80).setDepth(t.y - 30).setScale(scale * TERRACE_CHAIR_SCALE).setFlipX(side > 0)));
       this.seats.tables.push(addArt(scene, t.x, t.y, table, TABLE_ART.ox, TABLE_ART.oy).setDepth(t.y + 1).setScale(scale));
       this.seats.parasols.push(addArt(scene, t.x, t.y, parasol, PARASOL.ox, PARASOL.oy).setDepth(t.y + 2).setScale(scale));
     });

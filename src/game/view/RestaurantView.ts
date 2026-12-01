@@ -57,6 +57,7 @@ import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
 import { CourierHub } from './CourierHub';
+import { Skyline } from './Skyline';
 import { PANTRY_CRATES, SHELF, carriedCrateTexture, pantryShelfTexture } from './pantryArt';
 import { Terrace } from './Terrace';
 import { drawRoom } from './room';
@@ -335,6 +336,7 @@ export class RestaurantView {
   private readonly busStop: BusStop;
   // The courier hub on the right plot (couriers ride its scooters once it is open).
   readonly hub: CourierHub;
+  private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
   private pantryShelf: Phaser.GameObjects.Image | null = null;
@@ -362,6 +364,7 @@ export class RestaurantView {
     });
     this.surroundings = drawSurroundings(scene, theme, theme.street);
     this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
+    this.skyline = new Skyline(scene, theme, theme.id ?? 'istanbul');
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
       addPerson: (person) => this.addPerson(person),
@@ -426,6 +429,7 @@ export class RestaurantView {
     this.people.forEach((p) => p.animate(time));
     this.streetLife.update(time, delta);
     this.flickerLamps(time);
+    this.skyline.update(time, delta, this.daylight.night, this.lamps, this.daylight.warm);
   }
 
   // --- Closing time and night cleaning (GDD 6h) -----------------------------------------

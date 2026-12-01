@@ -54,6 +54,15 @@ export type Part =
   | 'neckerchief'
   | 'tallToque'
   | 'beret'
+  | 'beretBlack'
+  | 'fez'
+  | 'fedora'
+  | 'turban'
+  | 'turbanOrange'
+  | 'headband'
+  | 'boater'
+  | 'sombrero'
+  | 'flatCap'
   | 'notepad'
   | 'cap'
   | 'helmet'
@@ -106,7 +115,16 @@ const PAINTERS: Record<Part, (ctx: Ctx) => void> = {
   waistApron: paintWaistApron,
   neckerchief: paintNeckerchief,
   tallToque: (ctx) => paintToque(ctx, 22),
-  beret: paintBeret,
+  beret: (ctx) => paintBeret(ctx, '#c0392b', '#6e1a14'),
+  beretBlack: (ctx) => paintBeret(ctx, '#3a3a44', '#14141a'),
+  fez: paintFez,
+  fedora: paintFedora,
+  turban: (ctx) => paintTurban(ctx, '#fbf6ea', '#cdbf9e'),
+  turbanOrange: (ctx) => paintTurban(ctx, '#f08a2a', '#b3560f'),
+  headband: paintHeadband,
+  boater: paintBoater,
+  sombrero: paintSombrero,
+  flatCap: paintFlatCap,
   notepad: paintNotepad,
   cap: paintCap,
   helmet: paintHelmet,
@@ -1071,21 +1089,153 @@ function paintRoundGlasses(ctx: Ctx): void {
   ctx.stroke();
 }
 
-function paintBeret(ctx: Ctx): void {
+function paintBeret(ctx: Ctx, light: string, dark: string): void {
   ctx.save();
   ctx.translate(4, -134);
   ctx.rotate(0.12);
   ctx.fillStyle = radial(ctx, 0, 0, 0, 26, [
-    [0, '#c0392b'],
-    [1, '#6e1a14'],
+    [0, light],
+    [1, dark],
   ], -6, -4);
   ellipse(ctx, 0, 0, 25, 10);
   ctx.fill();
   outline(ctx, 1);
-  ctx.fillStyle = '#6e1a14';
+  ctx.fillStyle = dark;
   roundRect(ctx, -2, -14, 4, 6, 2);
   ctx.fill();
   ctx.restore();
+}
+
+// Street musicians' hats (see buskerThemes.ts).
+function paintFez(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -154, -126, [[0, '#e0483a'], [1, '#9c1f18']]);
+  ctx.beginPath();
+  ctx.moveTo(-17, -126);
+  ctx.lineTo(-13, -152);
+  ctx.lineTo(13, -152);
+  ctx.lineTo(17, -126);
+  ctx.closePath();
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#e8b53a';
+  ctx.beginPath();
+  ctx.arc(0, -152, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#2a2a2a';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(0, -152);
+  ctx.quadraticCurveTo(16, -150, 17, -136);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ellipse(ctx, -7, -142, 3, 8);
+  ctx.fill();
+}
+
+function paintFedora(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -134, -122, [[0, '#4a4036'], [1, '#2a241e']]);
+  ellipse(ctx, 0, -127, 31, 7);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = vGradient(ctx, -152, -126, [[0, '#5c5044'], [1, '#322a22']]);
+  roundRect(ctx, -18, -152, 36, 26, [10, 10, 3, 3]);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#d9c9a8';
+  ctx.fillRect(-18, -136, 36, 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(-3, -151, 6, 6);
+}
+
+function paintTurban(ctx: Ctx, light: string, dark: string): void {
+  ctx.fillStyle = radial(ctx, 0, -140, 0, 30, [[0, light], [1, dark]], -6, -146);
+  ellipse(ctx, 0, -137, 24, 17);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 1.6;
+  [-8, 0, 8].forEach((o, i) => {
+    ctx.beginPath();
+    ctx.moveTo(-22, -128 - i * 3 + o * 0.2);
+    ctx.quadraticCurveTo(0, -140 - o, 22, -126 - i * 3 - o * 0.2);
+    ctx.stroke();
+  });
+  ctx.fillStyle = '#e8b53a';
+  ctx.beginPath();
+  ctx.arc(0, -130, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paintHeadband(ctx: Ctx): void {
+  ctx.fillStyle = '#fbf6ea';
+  roundRect(ctx, -19, -127, 38, 7, 3);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#d8342a';
+  ctx.beginPath();
+  ctx.arc(0, -123.5, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fbf6ea';
+  ctx.beginPath();
+  ctx.moveTo(18, -124);
+  ctx.lineTo(30, -116);
+  ctx.lineTo(26, -112);
+  ctx.lineTo(17, -120);
+  ctx.closePath();
+  ctx.fill();
+  outline(ctx, 0.8);
+}
+
+function paintBoater(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -134, -122, [[0, '#f2dfaa'], [1, '#c9ae6e']]);
+  ellipse(ctx, 0, -128, 27, 6);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = vGradient(ctx, -148, -128, [[0, '#f8e9bc'], [1, '#d4ba7e']]);
+  roundRect(ctx, -17, -148, 34, 21, 4);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#c8342a';
+  ctx.fillRect(-17, -137, 34, 6);
+}
+
+function paintSombrero(ctx: Ctx): void {
+  ctx.fillStyle = radial(ctx, 0, -128, 0, 50, [[0, '#f3e0a8'], [1, '#b8975a']]);
+  ellipse(ctx, 0, -128, 50, 11);
+  ctx.fill();
+  outline(ctx, 1.2);
+  ctx.fillStyle = vGradient(ctx, -162, -126, [[0, '#f6e6b4'], [1, '#c6a468']]);
+  ctx.beginPath();
+  ctx.moveTo(-17, -128);
+  ctx.quadraticCurveTo(-15, -158, 0, -162);
+  ctx.quadraticCurveTo(15, -158, 17, -128);
+  ctx.closePath();
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#c8342a';
+  ctx.fillRect(-16.5, -138, 33, 5);
+  ctx.fillStyle = '#e8b53a';
+  for (let x = -12; x <= 12; x += 8) ctx.fillRect(x, -137, 3, 3);
+}
+
+function paintFlatCap(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -148, -126, [[0, '#8a7a66'], [1, '#52463a']]);
+  ctx.beginPath();
+  ctx.moveTo(-22, -126);
+  ctx.quadraticCurveTo(-20, -150, 2, -148);
+  ctx.quadraticCurveTo(24, -146, 24, -126);
+  ctx.closePath();
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.fillStyle = '#3a3026';
+  roundRect(ctx, 6, -131, 24, 6, 3);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(2, -148);
+  ctx.lineTo(4, -128);
+  ctx.stroke();
 }
 
 // Food critic: a notepad and a pen held in front of the body.

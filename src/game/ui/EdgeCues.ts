@@ -4,6 +4,7 @@ import type { Point } from '../view/layout';
 import { ART_RES, paintTexture } from '../view/paint';
 import type { RoomCamera } from '../view/RoomCamera';
 import { cateringBubbleTexture } from '../view/hubArt';
+import { noteBubbleTexture } from '../view/buskerNotes';
 
 const EDGE_MARGIN = 26;
 const FADE_PER_SECOND = 4;
@@ -12,7 +13,8 @@ const FADE_PER_SECOND = 4;
 // - a small glowing chevron at the left and right edge while there is more world that way, shown until the
 //   player has dragged sideways once;
 // - a pointing bubble at the right (or left) edge while a catering order waits and its hub is out of view;
-//   tapping it scrolls there.
+//   tapping it scrolls there;
+// - the same kind of bubble with a note while the street musician plays out of view.
 export class EdgeCues {
   private readonly chevrons: Record<'left' | 'right', Phaser.GameObjects.Image>;
   private readonly bubble: Phaser.GameObjects.Container;
@@ -21,12 +23,15 @@ export class EdgeCues {
   private bubbleAlpha = 0;
   private sidewaysSeen = false;
   private order: Point | null = null;
+  private readonly musicianCue: PointerBubble;
+  private musician: Point | null = null;
 
   constructor(
     scene: Phaser.Scene,
     private readonly room: RoomCamera,
     depth: number,
     onOrderTap: (at: Point) => void,
+    onMusicianTap: (at: Point) => void = () => {},
   ) {
     const key = chevronTexture(scene);
     const make = (flip: boolean) => scene.add.image(0, 0, key).setScale(1 / ART_RES).setDepth(depth).setAlpha(0).setFlipX(flip).setVisible(false);
@@ -38,6 +43,9 @@ export class EdgeCues {
     this.bubble.on('pointerdown', () => {
       if (this.order) onOrderTap(this.order);
     });
+    this.musicianCue = new PointerBubble(scene, key, noteBubbleTexture(scene), depth, () => {
+      if (this.musician) onMusicianTap(this.musician);
+    });
   }
 
   // The player has found the sideways scroll: the chevrons are not needed any more.
@@ -48,6 +56,11 @@ export class EdgeCues {
   // A catering order waits at this world point (null: none).
   setOrder(at: Point | null): void {
     this.order = at;
+  }
+
+  // The street musician plays at this world point (null: no musician).
+  setMusician(at: Point | null): void {
+    this.musician = at;
   }
 
   update(delta: number, time: number): void {
@@ -75,6 +88,34 @@ export class EdgeCues {
       this.bubbleArrow.setFlipX(!toRight).setX(toRight ? 70 : -70);
       this.bubble.setScale(1 + Math.sin(time / 300) * 0.04);
     }
+    this.musicianCue.update(this.room, this.musician, step, time, y + 20);
+  }
+}
+
+// A pointing bubble at the screen edge on the side of a target that is out of view; tapping it calls back.
+class PointerBubble {
+  private readonly bubble: Phaser.GameObjects.Container;
+  private readonly arrow: Phaser.GameObjects.Image;
+  private alpha = 0;
+
+  constructor(scene: Phaser.Scene, arrowKey: string, iconKey: string, depth: number, onTap: () => void) {
+    const icon = scene.add.image(0, 0, iconKey).setScale(0.75).setOrigin(0.5, 0.5);
+    this.arrow = scene.add.image(0, 0, arrowKey).setScale(0.8 / ART_RES);
+    this.bubble = scene.add.container(0, 0, [this.arrow, icon]).setDepth(depth).setAlpha(0).setVisible(false);
+    this.bubble.setSize(110, 110).setInteractive({ useHandCursor: true });
+    this.bubble.on('pointerdown', onTap);
+  }
+
+  update(room: RoomCamera, target: Point | null, step: number, time: number, y: number): void {
+    const away = target !== null && !room.shows(target, 0);
+    this.alpha = Phaser.Math.Clamp(this.alpha + (away ? step : -step), 0, 1);
+    this.bubble.setVisible(this.alpha > 0.01).setAlpha(this.alpha);
+    if (!target || !this.bubble.visible) return;
+    const toRight = target.x > room.worldCenter.x;
+    const bob = Math.sin(time / 380) * 8;
+    this.bubble.setPosition(toRight ? GAME_WIDTH - 80 + bob : 80 - bob, y);
+    this.arrow.setFlipX(!toRight).setX(toRight ? 70 : -70);
+    this.bubble.setScale(1 + Math.sin(time / 300) * 0.04);
   }
 }
 

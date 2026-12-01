@@ -57,6 +57,7 @@ import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
 import { Cafe } from './Cafe';
+import { Busker } from './Busker';
 import { StreetVendor } from './StreetVendor';
 import { CourierHub } from './CourierHub';
 import { Skyline } from './Skyline';
@@ -345,6 +346,8 @@ export class RestaurantView {
   readonly cafe: Cafe;
   // The street-food vendor on the pavement (visual life only).
   readonly vendor: StreetVendor;
+  // The street musician event's busker (idle until the event starts).
+  readonly busker: Busker;
   private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
@@ -380,6 +383,10 @@ export class RestaurantView {
       visit: (person) => this.cafe.visit(person),
     });
     this.vendor = new StreetVendor(scene, theme.street, theme.id ?? 'istanbul', this.streetLife);
+    this.busker = new Busker(scene, theme.id ?? 'istanbul', {
+      addPerson: (person) => this.addPerson(person),
+      listenerDone: (person) => this.sendListener(person),
+    });
     this.skyline = new Skyline(scene, theme, theme.id ?? 'istanbul');
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
@@ -445,6 +452,7 @@ export class RestaurantView {
     this.animateSteam(time);
     this.people.forEach((p) => p.animate(time));
     this.streetLife.update(time, delta);
+    this.busker.update(time, delta);
     this.flickerLamps(time);
     this.skyline.update(time, delta, this.daylight.night, this.lamps, this.daylight.warm);
   }
@@ -758,6 +766,17 @@ export class RestaurantView {
     await this.delay(1600);
     bubble.close();
     await this.walkOut(person);
+  }
+
+  // A listener of the street musician: into the queue like any customer when the restaurant is open and the line has
+  // room, otherwise on along the pavement.
+  private sendListener(person: Person): void {
+    if (this.closedSign === null && this.doorQueue.length < QUEUE_SPOTS.length) {
+      void this.runCustomer(person);
+      return;
+    }
+    const toLeft = person.x < DOOR_OUT.x;
+    void person.walkTo({ x: toLeft ? CUSTOMER_ENDS.left : CUSTOMER_ENDS.right, y: person.y }).then(() => this.removePerson(person));
   }
 
   // A group of tourists from the tour bus walks in and gathers by the door.

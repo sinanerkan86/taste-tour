@@ -19,6 +19,11 @@ export interface PersonLook {
   female: boolean;
   // Neckerchief color.
   scarf?: number;
+  // Clothes instead of the random ones (the street musicians): shirt, sleeves (a jacket), trousers and the worn parts.
+  shirt?: number;
+  sleeves?: number;
+  pants?: number;
+  outfit?: { body?: Part; head?: Part };
 }
 const FEMALE_HAIR: HairStyle[] = ['long', 'bob', 'bun', 'ponytail'];
 // Share of women among customers and staff, and of women customers wearing a skirt.
@@ -204,6 +209,8 @@ export class Person extends Phaser.GameObjects.Container {
   private nextBlink = 1000 + Math.random() * 4000;
   // Working staff move their arms in place (stirring, scrubbing, counting money).
   busy = false;
+  // Drawn this much larger than the depth scale (the street musician stands out a little).
+  sizeFactor = 1;
   private readonly kind: PersonKind;
   private readonly torso: Phaser.GameObjects.Image;
   private readonly torsoBack: Phaser.GameObjects.Image;
@@ -242,12 +249,12 @@ export class Person extends Phaser.GameObjects.Container {
     const skin = look?.skin ?? pick(SKIN_TONES);
     const hair = look?.hair ?? pick(HAIR_COLORS);
     const guest = kind === 'customer' || kind === 'vip' || kind === 'tourist';
-    const shirt = kind === 'customer' || kind === 'tourist' ? pick(SHIRT_COLORS) : STAFF_SHIRTS[kind];
-    const pants = kind === 'chef' ? CHEF_PANTS : guest ? pick(PANTS_COLORS) : STAFF_PANTS;
+    const shirt = look?.shirt ?? (kind === 'customer' || kind === 'tourist' ? pick(SHIRT_COLORS) : STAFF_SHIRTS[kind]);
+    const pants = look?.pants ?? (kind === 'chef' ? CHEF_PANTS : guest ? pick(PANTS_COLORS) : STAFF_PANTS);
     const female = look?.female ?? Math.random() < FEMALE_SHARE;
     const hairStyle: HairStyle = look?.hairStyle ?? (female ? pick(FEMALE_HAIR) : 'short');
-    const skirt = female && guest && Math.random() < SKIRT_SHARE;
-    const outfit = OUTFITS[kind] ?? {};
+    const skirt = female && guest && !look?.pants && Math.random() < SKIRT_SHARE;
+    const outfit = look?.outfit ?? OUTFITS[kind] ?? {};
 
     const part = (name: Part, tint?: number, px = 0, py = 0) => makePart(scene, name, tint, px, py);
     // Parts of the upper body hang from the waist; of the head, from the neck.
@@ -279,13 +286,13 @@ export class Person extends Phaser.GameObjects.Container {
     this.torsoBack = back(upperPart(female ? 'torsoBackF' : 'torsoBack', shirt));
     const neck = upperPart('neck', skin);
     for (const side of [-1, 1] as const) {
-      const sleeve = part(side === -1 ? 'armLeft' : 'armRight', shirt, side * ARM_ART_X, SHOULDER_Y);
+      const sleeve = part(side === -1 ? 'armLeft' : 'armRight', look?.sleeves ?? shirt, side * ARM_ART_X, SHOULDER_Y);
       const forearm = part(side === -1 ? 'forearmLeft' : 'forearmRight', skin, side * ARM_ART_X, ELBOW_Y);
       const hand = part(side === -1 ? 'handLeft' : 'handRight', skin, side * ARM_ART_X, ELBOW_Y);
       const elbow = scene.add.container(0, ELBOW_Y - SHOULDER_Y, [forearm, hand]);
       const shoulderX = female ? ARM_X_FEMALE : ARM_X_MALE;
       const root = scene.add.container(side * shoulderX, SHOULDER_Y - WAIST_Y, [elbow, sleeve]);
-      this.arms.push({ root, arm: sleeve, elbow, side, shoulderX, forearm, hand, sleeveTint: shirt, skinTint: skin, far: false });
+      this.arms.push({ root, arm: sleeve, elbow, side, shoulderX, forearm, hand, sleeveTint: look?.sleeves ?? shirt, skinTint: skin, far: false });
     }
     this.bodyWear = front(chest());
     this.bodyWearBack = back(chest());
@@ -450,7 +457,7 @@ export class Person extends Phaser.GameObjects.Container {
     }
 
     this.applyPose(time);
-    this.setScale(depthScale(this.y));
+    this.setScale(depthScale(this.y) * this.sizeFactor);
     this.blink(time);
   }
 

@@ -8,9 +8,10 @@ import { baseIncomePerSecond, boostMultiplier, buzzGapFactor, dishPrice, earn, r
 //  - critic: a food critic watches for a minute; raise customers/s to the target (fix the
 //    bottleneck) and they write a good review, which boosts income for a while.
 //  - tourBus: a coach of tourists; for a few seconds every tap tips income, with a combo.
+//  - musician: a street musician plays on the pavement; tap the rising notes to catch them for tips, in a streak.
 //  - festival: the city celebrates one dish of the menu, which sells for more for a while.
 
-export const EVENT_KINDS = ['critic', 'tourBus', 'festival'] as const;
+export const EVENT_KINDS = ['critic', 'tourBus', 'musician', 'festival'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 // Seconds of play until the next event; `random` is in [0, 1).
@@ -82,6 +83,18 @@ export function busTip(state: EconomyState, combo: number): number {
   return baseIncomePerSecond(state) * boostMultiplier(state) * EVENTS.tourBus.tipSeconds * combo * eventRewardMultiplier(state);
 }
 
+// Multiplier for the n-th caught note in a row (n from 1).
+export function noteStreakMultiplier(streak: number): number {
+  return Math.min(EVENTS.musician.maxStreak, 1 + Math.floor(Math.max(0, streak - 1) / EVENTS.musician.streakNotes));
+}
+
+// What one caught note tips during the street musician's set, Rush and review included.
+export function noteTip(state: EconomyState, streak: number): number {
+  return (
+    baseIncomePerSecond(state) * boostMultiplier(state) * EVENTS.musician.noteSeconds * noteStreakMultiplier(streak) * eventRewardMultiplier(state)
+  );
+}
+
 // The extra income per second while a festival sells `dish` for more.
 export function festivalBonusPerSecond(state: EconomyState, dish: number): number {
   if (!(state.dishLevels[dish] > 0)) return 0;
@@ -105,6 +118,13 @@ export function pickEvent(state: EconomyState, random: number, last: EventKind |
 // Pays a tour bus tip.
 export function payBusTip(state: EconomyState, combo: number): number {
   const amount = busTip(state, combo);
+  earn(state, amount);
+  return amount;
+}
+
+// Pays a caught note's tip.
+export function payNoteTip(state: EconomyState, streak: number): number {
+  const amount = noteTip(state, streak);
   earn(state, amount);
   return amount;
 }

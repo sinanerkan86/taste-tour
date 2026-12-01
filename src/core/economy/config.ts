@@ -429,6 +429,23 @@ export const EVENTS = {
     // The bus's tips can be doubled with a rewarded ad.
     adMultiplier: 2,
   },
+  // The street musician: notes rise from the busker's instrument; catching one tips income.
+  musician: {
+    seconds: 45,
+    // A caught note tips this many seconds of income times the streak multiplier.
+    noteSeconds: 3,
+    // The streak (notes caught in a row) raises the multiplier one step every `streakNotes` notes, up to `maxStreak`;
+    // a note that floats away uncaught starts the streak over.
+    streakNotes: 5,
+    maxStreak: 3,
+    // Seconds between notes (random in this range) and how long a note floats up before it fades.
+    noteGap: { min: 0.6, max: 1 },
+    noteFloatSeconds: 3.5,
+    // Up to this many listeners stop to hear the set (one per caught note).
+    listeners: 5,
+    // The set's tips can be doubled with a rewarded ad.
+    adMultiplier: 2,
+  },
   festival: {
     seconds: 180,
     // One dish of the menu sells for this many times its price.

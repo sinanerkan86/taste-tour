@@ -16,6 +16,8 @@ import {
   incomePerSecond,
   newEconomy,
   nextEventGap,
+  noteStreakMultiplier,
+  noteTip,
   reviewDuration,
   passTime,
   pickEvent,
@@ -98,6 +100,29 @@ describe('festival', () => {
   });
 });
 
+describe('street musician', () => {
+  it('raises the multiplier with the streak up to the maximum', () => {
+    const { streakNotes, maxStreak } = EVENTS.musician;
+    expect(noteStreakMultiplier(1)).toBe(1);
+    expect(noteStreakMultiplier(streakNotes)).toBe(1);
+    expect(noteStreakMultiplier(streakNotes + 1)).toBe(2);
+    expect(noteStreakMultiplier(1000)).toBe(maxStreak);
+  });
+
+  it('tips income seconds times the streak multiplier', () => {
+    const state = newEconomy();
+    expect(noteTip(state, 1)).toBeCloseTo(baseIncomePerSecond(state) * EVENTS.musician.noteSeconds);
+    expect(noteTip(state, EVENTS.musician.streakNotes + 1)).toBeCloseTo(noteTip(state, 1) * 2);
+  });
+
+  it('is always eligible and never repeats', () => {
+    const poor = broke();
+    for (let i = 0; i < 10; i++) expect(pickEvent(poor, i / 10, 'musician')).not.toBe('musician');
+    const kinds = new Set(Array.from({ length: 20 }, (_, i) => pickEvent(poor, i / 20, null)));
+    expect(kinds.has('musician')).toBe(true);
+  });
+});
+
 describe('event schedule', () => {
   it('spaces events and never repeats one, skipping the critic when nothing is reachable', () => {
     expect(nextEventGap(0)).toBe(EVENTS.minGapSeconds);
@@ -105,12 +130,12 @@ describe('event schedule', () => {
     const poor = broke();
     for (let i = 0; i < 10; i++) {
       const kind = pickEvent(poor, i / 10, 'festival');
-      expect(kind).toBe('tourBus');
+      expect(['tourBus', 'musician']).toContain(kind);
     }
     const rich = newEconomy();
     rich.money = 1000;
     const kinds = new Set(Array.from({ length: 10 }, (_, i) => pickEvent(rich, i / 10, null)));
-    expect(kinds).toEqual(new Set(['critic', 'tourBus', 'festival']));
+    expect(kinds).toEqual(new Set(['critic', 'tourBus', 'musician', 'festival']));
   });
 });
 

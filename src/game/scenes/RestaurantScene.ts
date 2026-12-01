@@ -51,6 +51,8 @@ import {
   grantReview,
   nextEventGap,
   payBusTip,
+  payNoteTip,
+  noteStreakMultiplier,
   pickEvent,
   pickFestivalDish,
   dailyNeedsAttention,
@@ -151,6 +153,7 @@ import { BaristaModal } from '../ui/BaristaModal';
 import { CateringModal } from '../ui/CateringModal';
 import { ParkingModal } from '../ui/ParkingModal';
 import { EdgeCues } from '../ui/EdgeCues';
+import { noteBubbleTexture } from '../view/buskerNotes';
 import { FONT, GAME_WIDTH, PALETTE, toCss } from '../config';
 import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, confetti, fireworksShow, floatingText, sparkle } from '../fx';
 import { notifications } from '../notifications';
@@ -240,6 +243,8 @@ const BUS_OFFER_MIN_SECONDS = 20;
 type ActiveEvent =
   | { kind: 'critic'; left: number; start: number; target: number }
   | { kind: 'tourBus'; left: number; taps: number; sinceTap: number; tips: number }
+  // ready: the busker has walked in and the set (and its clock) has begun.
+  | { kind: 'musician'; left: number; ready: boolean; streak: number; caught: number; tips: number }
   | { kind: 'festival'; left: number; dish: number };
 
 export interface RestaurantSceneData {
@@ -350,6 +355,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.eventCountdown = EVENTS.firstGapSeconds;
     this.lastEvent = null;
     this.forcedEvent = null;
+    audio.setDucked(false);
     this.catering = newCatering();
     this.savingsModal = null;
     this.cateringModal = null;
@@ -358,7 +364,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.parkingModal = null;
     this.daySince = Infinity;
     // Dev-only shortcuts for testing: /?money=1e6, /?city=2 (look and prices of another city), /?vip=1 (VIP right away),
-    // /?event=critic|tourBus|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
+    // /?event=critic|tourBus|musician|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
     // /?bus=20 (a bus stop of that level, the first bus in a few seconds), /?terrace=30&bar=1 (a roof terrace of that level),
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
     // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
@@ -408,7 +414,7 @@ export class RestaurantScene extends Phaser.Scene {
       const day = params.get('day') as DayPhaseId | null;
       if (day) setDayPhase(this.economy, day);
       const event = params.get('event') as EventKind | null;
-      if (event === 'critic' || event === 'tourBus' || event === 'festival') {
+      if (event === 'critic' || event === 'tourBus' || event === 'musician' || event === 'festival') {
         this.forcedEvent = event;
         this.eventCountdown = 3;
       }
@@ -419,6 +425,10 @@ export class RestaurantScene extends Phaser.Scene {
     audio.setCity(cityConfig(this.economy.city).id);
     this.view = new RestaurantView(this, theme, cityConfig(this.economy.city).dishes);
     this.decor = new Decor(this, theme);
+    // A note that floats away uncaught breaks the street musician's streak.
+    this.view.busker.onMiss = () => {
+      if (this.event?.kind === 'musician') this.event.streak = 0;
+    };
     this.view.onPayment = (amount, at, kind) => {
       this.showPayment(amount, at);
       if (kind === 'dineIn' && isRushPhase(dayPhase(this.economy))) this.track('rushGuests');
@@ -461,7 +471,13 @@ export class RestaurantScene extends Phaser.Scene {
       this.refreshSpotMarkers();
     };
     this.spotMarkers = new SpotMarkers(this);
-    this.edgeCues = new EdgeCues(this, this.room, FX_DEPTH - 4, () => this.room.panTo(this.edgeAnchor));
+    this.edgeCues = new EdgeCues(
+      this,
+      this.room,
+      FX_DEPTH - 4,
+      () => this.room.panTo(this.edgeAnchor),
+      () => this.room.panTo(this.view.busker.spot),
+    );
     this.edgeCues.setSidewaysSeen(this.seenHints.includes(SIDEWAYS_HINT));
     this.room.onSidewaysDrag = () => {
       if (this.seenHints.includes(SIDEWAYS_HINT)) return;
@@ -1157,11 +1173,18 @@ export class RestaurantScene extends Phaser.Scene {
   // still in the first tips, or busy with the daily rewards or the world map.
   private updateEvent(seconds: number): void {
     const event = this.event;
+    this.edgeCues.setMusician(event?.kind === 'musician' && event.ready ? this.view.busker.spot : null);
     if (!event) {
       if (!this.seenHints.includes(BOTTLENECK_HINT) && !this.forcedEvent) return;
       if (!this.open || this.dailyModal?.active || this.scene.isActive('WorldMap')) return;
       this.eventCountdown -= seconds;
       if (this.eventCountdown <= 0) this.startEvent();
+      this.renderEventBar();
+      return;
+    }
+    // The street musician's clock starts when the busker has walked in.
+    if (event.kind === 'musician' && !event.ready) {
+      event.ready = this.view.busker.ready;
       this.renderEventBar();
       return;
     }
@@ -1173,6 +1196,8 @@ export class RestaurantScene extends Phaser.Scene {
       event.sinceTap += seconds * 1000;
       if (event.sinceTap > EVENTS.tourBus.comboResetMs) event.taps = 0;
       if (event.left <= 0) this.finishBus();
+    } else if (event.kind === 'musician') {
+      if (event.left <= 0) this.finishMusician();
     } else {
       earn(this.economy, festivalBonusPerSecond(this.economy, event.dish) * seconds);
       if (event.left <= 0) this.finishFestival();
@@ -1197,6 +1222,16 @@ export class RestaurantScene extends Phaser.Scene {
       this.view.spawnTourists();
       audio.play('vip');
       this.celebrate(t('event.bus.banner'), PALETTE.saffronDark);
+    } else if (kind === 'musician') {
+      this.event = { kind, left: EVENTS.musician.seconds, ready: false, streak: 0, caught: 0, tips: 0 };
+      const left = this.room.toWorld({ x: 0, y: 0 }).x;
+      const right = this.room.toWorld({ x: GAME_WIDTH, y: 0 }).x;
+      void this.view.busker.start(left, right);
+      audio.setDucked(true);
+      audio.play('vip');
+      this.celebrate(t('event.musician.banner'), PALETTE.tileBlue);
+      // Out of view: scroll to the busker.
+      if (!this.room.shows(this.view.busker.spot, 120)) this.room.panTo(this.view.busker.spot);
     } else {
       const dish = pickFestivalDish(this.economy, Math.random());
       this.event = { kind: 'festival', left: EVENTS.festival.seconds, dish };
@@ -1275,6 +1310,53 @@ export class RestaurantScene extends Phaser.Scene {
     );
   }
 
+  // A caught note: the next note of the city's tune, a tip that grows with the streak and a coin to the HUD.
+  private tapForNote(place: Point): void {
+    const event = this.event;
+    if (event?.kind !== 'musician') return;
+    event.streak++;
+    event.caught++;
+    const tip = payNoteTip(this.economy, event.streak);
+    event.tips += tip;
+    const multiplier = noteStreakMultiplier(event.streak);
+    audio.busk(cityConfig(this.economy.city).id, event.streak - 1);
+    floatingText(this, place.x + 30, place.y - 30, `+${formatNumber(tip)}`, PALETTE.cream, 34 + multiplier * 4, ROOM_FX_DEPTH);
+    if (multiplier > noteStreakMultiplier(event.streak - 1)) {
+      audio.play('unlock', 0.8);
+      floatingText(this, place.x, place.y - 100, t('event.musician.streak', { combo: multiplier }), PALETTE.saffron, 60, ROOM_FX_DEPTH);
+    }
+    this.flyCoinToHud(this.room.toScreen(place));
+  }
+
+  private finishMusician(): void {
+    const event = this.event;
+    if (event?.kind !== 'musician') return;
+    void this.view.busker.finish();
+    audio.setDucked(false);
+    this.endEvent();
+    const tips = event.tips;
+    if (tips <= 0) {
+      this.note(t('event.musician.over'));
+      return;
+    }
+    void this.saveGame();
+    const offer = {
+      title: t('event.musician.doneTitle'),
+      body: adText('event.musician.doneBody', { amount: formatNumber(tips), multiplier: EVENTS.musician.adMultiplier }),
+      reward: `+${formatNumber(tips * (EVENTS.musician.adMultiplier - 1))}`,
+      rewardIcon: 'coin',
+    };
+    // Let the bow and the applause be seen first.
+    this.time.delayedCall(1600, () => {
+      new AdOfferModal(this, offer, UI_DEPTH + 100, () =>
+        this.watchAd('musicianDouble', () => {
+          earn(this.economy, tips * (EVENTS.musician.adMultiplier - 1));
+          this.celebrateCollect();
+        }),
+      );
+    });
+  }
+
   private finishFestival(): void {
     this.endEvent();
     this.note(t('event.festival.over'));
@@ -1320,6 +1402,21 @@ export class RestaurantScene extends Phaser.Scene {
         detail: t('event.bus.detail', { combo: busCombo(Math.max(1, event.taps)), amount: formatNumber(event.tips) }),
         progress: event.left / EVENTS.tourBus.seconds,
         barColor: 0xf0a020,
+        timer: timer(event.left),
+      };
+    }
+    if (event?.kind === 'musician') {
+      const combo = noteStreakMultiplier(Math.max(1, event.streak));
+      return {
+        icon: noteBubbleTexture(this),
+        iconSize: 66,
+        title: t('event.musician.title'),
+        detail:
+          event.caught === 0
+            ? t('event.musician.hint')
+            : t('event.musician.detail', { streak: event.streak, combo, amount: formatNumber(event.tips) }),
+        progress: event.left / EVENTS.musician.seconds,
+        barColor: 0x9a5fd0,
         timer: timer(event.left),
       };
     }
@@ -1541,6 +1638,12 @@ export class RestaurantScene extends Phaser.Scene {
 
   // A tap tips and, on a part of the restaurant, opens its upgrades; elsewhere it closes the drawer.
   private tapRoom(at: Point, screen: Point): void {
+    // A note of the street musician: catching it tips and plays the next note of the tune.
+    const note = this.view.busker.catchAt(at);
+    if (note) {
+      this.tapForNote(note);
+      return;
+    }
     // A catering order waits on the hub: tapping the hub takes it.
     if (this.view.hub.hasOrder && this.view.hub.covers(at)) {
       sparkle(this, at.x, at.y, PALETTE.saffron, ROOM_FX_DEPTH);

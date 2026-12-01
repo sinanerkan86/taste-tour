@@ -14,21 +14,20 @@ const RELEASE_AD_UNITS: Record<AdPlacement, string> = {
   timeSkip: 'ca-app-pub-6709000702163453/6336249495', // Extra cash
   offlineDouble: 'ca-app-pub-6709000702163453/4465985811', // Offline double
   vip: 'ca-app-pub-6709000702163453/2885310839', // VIP tip
-  // Not created in AdMob yet: until they are, these placements show Google's test ad.
-  dailyDouble: '', // Daily double
-  busDouble: '', // Tour bus double
-  labSpeedUp: '', // Lab speed up
-  streakSave: '', // Streak saver
-  staffHelp: '', // Staff help
-  nightCrew: '', // Night crew
-  cateringDouble: '', // Catering double
-  cafeDouble: '', // Barista special double
-  musicianDouble: '', // Street musician double
-  schoolDouble: '', // Cooking school graduates double
-  schoolSpeedUp: '', // Cooking class speed up
-  pantryRestock: '', // Free pantry restock
-  chefCard: '', // Free chef card
-  franchiseBonus: '', // Franchise star bonus
+  dailyDouble: 'ca-app-pub-6709000702163453/3965050640', // Daily double
+  busDouble: 'ca-app-pub-6709000702163453/3881737270', // Tour bus double
+  labSpeedUp: 'ca-app-pub-6709000702163453/4563816441', // Lab speed up
+  streakSave: 'ca-app-pub-6709000702163453/8698502570', // Streak saver
+  staffHelp: 'ca-app-pub-6709000702163453/6997361916', // Staff help
+  nightCrew: 'ca-app-pub-6709000702163453/4372244757', // Night crew
+  cateringDouble: 'ca-app-pub-6709000702163453/4699547813', // Catering double
+  cafeDouble: 'ca-app-pub-6709000702163453/9764172236', // Barista special double
+  musicianDouble: 'ca-app-pub-6709000702163453/3634325261', // Street musician double
+  schoolDouble: 'ca-app-pub-6709000702163453/9567684936', // School graduates double
+  schoolSpeedUp: 'ca-app-pub-6709000702163453/2073384475', // School speed up
+  pantryRestock: 'ca-app-pub-6709000702163453/7381998583', // Pantry free restock
+  chefCard: 'ca-app-pub-6709000702163453/6068916915', // Free chef card
+  franchiseBonus: 'ca-app-pub-6709000702163453/9760302807', // Franchise bonus
 };
 
 export function rewardedAdUnit(placement: AdPlacement): string {

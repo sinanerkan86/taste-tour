@@ -37,6 +37,8 @@ function fade(ctx: Ctx, width: number, side: Side, top: number, bottom: number):
 export interface Surroundings {
   // The right plot is for sale behind a fence until the courier hub is bought.
   setHubClosed: (closed: boolean, animate: boolean) => void;
+  // The bakery's bike stands in front of the shop until the bread tricycle of the partnership takes its place.
+  setBakeryBike: (visible: boolean) => void;
 }
 
 export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: StreetTheme): Surroundings {
@@ -71,7 +73,7 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
   addArt(scene, BAKERY.left, HOUSE_TOP, paintTexture(scene, `${key}-bakery`, BAKERY.width, HOUSE_HEIGHT, (ctx) => paintBakery(ctx, street)), 0, 0).setDepth(-1000);
   addArt(scene, BAKERY.left + 14, FACE_BOTTOM + 32, paintTexture(scene, 'bakery-pots', 120, 120, paintPots), 0, 110).setDepth(FACE_BOTTOM + 32);
   addArt(scene, BAKERY.left + 296, FACE_BOTTOM + 52, paintTexture(scene, 'bakery-board', 90, 140, paintChalkboard), 45, 134).setDepth(FACE_BOTTOM + 52);
-  addArt(scene, BAKERY.left + 410, FACE_BOTTOM + 28, paintTexture(scene, 'bakery-bike', 170, 110, paintBike), 85, 100).setDepth(FACE_BOTTOM + 28);
+  const bike = addArt(scene, BAKERY.left + 410, FACE_BOTTOM + 28, paintTexture(scene, 'bakery-bike', 170, 110, paintBike), 85, 100).setDepth(FACE_BOTTOM + 28);
 
   // The plot for sale.
   const hubClosed: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[] = [];
@@ -144,6 +146,9 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
   const pierOpen = pier('right', true).setVisible(false);
 
   return {
+    setBakeryBike: (visible) => {
+      bike.setVisible(visible);
+    },
     setHubClosed: (closed, animate) => {
       // Called every frame: only act when the state changes.
       if (closed === lastClosed) return;

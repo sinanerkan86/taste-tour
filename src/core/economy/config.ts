@@ -181,6 +181,24 @@ export const CAFE = {
   },
 };
 
+// Bakery partnership: the bakery two plots out becomes a partner that supplies the cafe with fresh pastries
+// (GDD 13). It needs a cafe of some size; each level raises the cafe's bill (up to a cap) and, once open, the
+// coffee rush gets stronger in the morning with fresh bread. Apprentices carry trays to the cafe (scene only).
+export const BAKERY = {
+  minCafeLevel: 10,
+  // Cost to open the partnership (in the city's cost scale), then the level curve.
+  unlockCost: 1e9,
+  baseCost: 5e5,
+  costGrowth: 1.22,
+  // The cafe's bill is multiplied by 1 + billBonusPerLevel x level, up to 1 + maxBillBonus (full at level 40).
+  billBonusPerLevel: 0.015,
+  maxBillBonus: 0.6,
+  // Added to CAFE.morningFactor while the partnership is open.
+  morningBonus: 0.5,
+  // Deliveries in the scene: seconds between trays while the doors are open (shorter with more levels, down to the floor).
+  deliveryGapSeconds: { slow: 90, fast: 60 },
+};
+
 // Roof terrace: open-air tables above the dining room. Its seats add to the dining room's seating
 // rate (not a seventh section: the slowest-link rule is unchanged) and guests who came for the view
 // spend more, so it widens the seating and raises the average bill (GDD 5).

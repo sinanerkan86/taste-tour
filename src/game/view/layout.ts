@@ -126,6 +126,15 @@ export const CAFE_TABLES: Point[] = [
   { x: CAFE_HOUSE.left + 350, y: 1244 },
 ];
 export const CAFE_ANCHOR: Point = { x: CAFE_HOUSE.left + 220, y: 1000 };
+// The bakery one plot further out (partly past the world's left edge, so its door is the part to see): its door, where
+// the baker stands and the apprentice starts, the point beside the cafe's window where trays are handed in, and the
+// camera's anchor.
+export const BAKERY_HOUSE = { left: CAFE_HOUSE.left - 440, right: CAFE_HOUSE.left, width: 440 } as const;
+export const BAKERY_DOOR_X = BAKERY_HOUSE.left + 346;
+export const BAKERY_BAKER: Point = { x: BAKERY_DOOR_X, y: 1186 };
+export const BAKERY_EXIT: Point = { x: BAKERY_DOOR_X, y: 1232 };
+export const CAFE_HANDOVER: Point = { x: CAFE_HOUSE.left + 36, y: 1262 };
+export const BAKERY_ANCHOR: Point = { x: BAKERY_HOUSE.left + 320, y: 1000 };
 // The pass-through in the restaurant's right wall (the shared pier), where couriers walk to the hub.
 export const HUB_PASS = { y0: 478, y1: 600 } as const;
 export const HUB_PASS_X = 1104;
@@ -276,7 +285,7 @@ export const SECTION_ANCHORS: Record<SectionId, Point> = {
 
 // Where a tap in the scene opens a part of the restaurant's upgrades (checked in this order).
 // Rectangles in world coordinates: x, y, width, height.
-export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe';
+export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery';
 export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
   [
     'busStop',
@@ -299,6 +308,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
   ],
   ['hub', [[HUB.plotLeft, HUB.wallTop - 60, HUB.plotRight - HUB.plotLeft, FRONT.faceBottom + 40 - (HUB.wallTop - 60)]]],
   ['cafe', [[CAFE_HOUSE.left, 180, CAFE_HOUSE.width + 20, 1146 + 60 - 180]]],
+  ['bakery', [[BAKERY_HOUSE.left, 180, BAKERY_HOUSE.width, 1146 + 60 - 180]]],
   ['parking', [[WORLD.left, LOT.top, WORLD.right - WORLD.left, LOT.bottom - LOT.top]]],
   [
     'terrace',
@@ -308,7 +318,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
 ];
-export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR, cafe: CAFE_ANCHOR };
+export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR, cafe: CAFE_ANCHOR, bakery: BAKERY_ANCHOR };
 
 export function spotAt(point: Point): SpotId | null {
   for (const [id, rects] of SPOT_AREAS) {

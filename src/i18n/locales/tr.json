@@ -555,5 +555,13 @@
   "wing.comingSoon": "YAKINDA",
   "wing.left": "Gölgeli otopark",
   "wing.right": "Şarj köşesi",
-  "banner.wingOpen": "Yeni bir otopark kanadı açıldı!"
+  "banner.wingOpen": "Yeni bir otopark kanadı açıldı!",
+  "row.bakery": "Fırın ortağı",
+  "row.bakeryClosed": "Yandaki fırın kafe için pişirir: kafe hesapları büyür",
+  "row.bakeryLocked": "Kafe seviye {level} gerekir",
+  "row.bakeryRate": "Kafe hesapları +%{bonus} · sonraki seviye +%{next}",
+  "row.bakeryMax": "Kafe hesapları +%{bonus} · tam dolu",
+  "banner.bakeryOpen": "Fırın artık ortağın! Kafeye taze tepsiler yolda",
+  "bakery.fresh": "Kafe için taze",
+  "bakery.partner": "ORTAK MI?"
 }

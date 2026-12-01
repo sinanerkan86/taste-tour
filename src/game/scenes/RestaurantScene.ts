@@ -99,6 +99,8 @@ import {
   BUS_STOP,
   COURIER_HUB,
   buyHubLevels,
+  BAKERY,
+  buyBakeryLevels,
   buyCafeLevels,
   buyWing,
   baristaPayout,
@@ -177,7 +179,7 @@ import { DayStrip } from '../ui/DayStrip';
 import { TapCue } from '../ui/TapCue';
 import { PANEL_STRIP, UpgradePanel } from '../ui/UpgradePanel';
 import { WelcomeBackModal } from '../ui/WelcomeBackModal';
-import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, CAFE_ANCHOR, DELIVERY_SIGN, HUB_ANCHOR, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
+import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, BAKERY_ANCHOR, CAFE_ANCHOR, DELIVERY_SIGN, HUB_ANCHOR, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
 import { SpotMarkers } from '../view/SpotMarkers';
 import { RestaurantView } from '../view/RestaurantView';
 import { Decor } from '../view/decor';
@@ -379,7 +381,7 @@ export class RestaurantScene extends Phaser.Scene {
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
     // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
     // /?hub=10 (a courier hub of that level, with delivery opened), /?catering=1 (a catering order in a few seconds),
-    // /?cafe=10 (a sidewalk cafe of that level), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
+    // /?cafe=10 (a sidewalk cafe of that level), /?bakery=10 (a bakery partnership of that level; opens a cafe of level 10), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
     if (import.meta.env.DEV) {
       const params = new URLSearchParams(location.search);
       const money = Number(params.get('money'));
@@ -406,6 +408,11 @@ export class RestaurantScene extends Phaser.Scene {
       if (params.has('catering') && this.economy.hubLevel > 0) this.catering.countdown = 3;
       const cafe = Number(params.get('cafe'));
       if (Number.isInteger(cafe) && cafe > 0) this.economy.cafeLevel = cafe;
+      const bakery = Number(params.get('bakery'));
+      if (Number.isInteger(bakery) && bakery > 0) {
+        this.economy.cafeLevel = Math.max(this.economy.cafeLevel, BAKERY.minCafeLevel);
+        this.economy.bakeryLevel = bakery;
+      }
       if (params.has('barista') && this.economy.cafeLevel > 0) this.barista.countdown = 0.5;
       const wings = Number(params.get('wings'));
       if (Number.isInteger(wings) && wings > 0) {
@@ -459,6 +466,7 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.buyBusStop(),
       () => this.buyHub(),
       () => this.buyCafe(),
+      () => this.buyBakery(),
       () => this.buyTerrace(),
       () => this.buyRoofBar(),
       () => this.openSavings(),
@@ -1686,6 +1694,7 @@ export class RestaurantScene extends Phaser.Scene {
         busStopLevel: this.economy.busStopLevel,
         hubLevel: this.economy.hubLevel,
         cafeLevel: this.economy.cafeLevel,
+        bakeryLevel: this.economy.bakeryLevel,
         pantry: { open: pantryUnlocked(this.economy), share: autoOrderActive(this.economy) ? 1 : pantryShare(this.economy) },
         terrace: { level: this.economy.terraceLevel, rate: terraceRate(this.economy), roofBar: this.economy.roofBar },
       },
@@ -1738,6 +1747,8 @@ export class RestaurantScene extends Phaser.Scene {
       this.offerBarista();
       return;
     }
+    // The partner bakery: the baker hops with a puff of flour (the panel row opens below as for any spot).
+    if (this.view.bakery.isOpen && this.view.bakery.covers(at)) this.view.bakery.poke();
     // The street vendor: a wave and a snack, nothing more.
     if (this.view.vendor.covers(at)) {
       this.view.vendor.poke();
@@ -1872,6 +1883,23 @@ export class RestaurantScene extends Phaser.Scene {
       if (milestonesReached(this.economy.cafeLevel) > milestonesReached(level)) {
         this.note(t('banner.milestone', { name: t('row.cafe'), bonus: MILESTONE_BONUS.section }));
       }
+    }
+    this.refreshUi();
+  }
+
+  // Opening the bakery partnership is celebrated and the room scrolls to it; the first tray goes out soon.
+  private buyBakery(): void {
+    const level = this.economy.bakeryLevel;
+    const bought = buyBakeryLevels(this.economy, this.panel.buyAmount);
+    if (bought === 0) return;
+    void this.saveGame();
+    this.panel.pulseBakery();
+    if (level === 0) {
+      this.celebrate(t('banner.bakeryOpen'), PALETTE.success);
+      this.room.panTo(BAKERY_ANCHOR);
+    } else {
+      this.track('upgrades', bought);
+      this.celebratePurchase();
     }
     this.refreshUi();
   }

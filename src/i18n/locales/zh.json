@@ -555,5 +555,13 @@
   "wing.comingSoon": "敬请期待",
   "wing.left": "林荫停车场",
   "wing.right": "充电角",
-  "banner.wingOpen": "新的停车场侧翼开放了！"
+  "banner.wingOpen": "新的停车场侧翼开放了！",
+  "row.bakery": "面包店合作",
+  "row.bakeryClosed": "隔壁面包店为咖啡馆烘焙：咖啡馆账单更高",
+  "row.bakeryLocked": "需要咖啡馆 {level} 级",
+  "row.bakeryRate": "咖啡馆账单 +{bonus}% · 下一级 +{next}%",
+  "row.bakeryMax": "咖啡馆账单 +{bonus}% · 糕点满载",
+  "banner.bakeryOpen": "面包店成了你的合作伙伴！新鲜托盘正送往咖啡馆",
+  "bakery.fresh": "为咖啡馆新鲜出炉",
+  "bakery.partner": "合作吗？"
 }

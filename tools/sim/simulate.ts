@@ -39,7 +39,10 @@ import {
   earn,
   activeIncomePerSecond,
   dayAverageBonusPerSecond,
+  bakeryCost,
+  canOpenBakery,
   cafeAverageFactor,
+  cafeMorningFactor,
   busFlow,
   cafeCost,
   cafeIncomePerSecond,
@@ -168,6 +171,8 @@ export interface CycleResult {
   // Sidewalk cafe: when it opened, its level, its share of the active income at the end (specials included), and the parking wings owned.
   cafeOpened: number | null;
   finalCafeLevel: number;
+  bakeryOpened: number | null;
+  finalBakeryLevel: number;
   cafeShare: number;
   finalWings: number;
   cateringShare: number;
@@ -229,6 +234,7 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
   if (state.hubLevel > 0 || canOpenHub(state)) options.push({ label: 'hub', targets: ['hub'], cost: hubCost(state), apply: (s) => s.hubLevel++ });
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
+  if (state.bakeryLevel > 0 || canOpenBakery(state)) options.push({ label: 'bakery', targets: ['bakery'], cost: bakeryCost(state), apply: (s) => s.bakeryLevel++ });
   options.push({ label: 'cafe', targets: ['cafe'], cost: cafeCost(state), apply: (s) => s.cafeLevel++ });
   const wing = nextWing(state);
   if (wing && canBuyWing(state, wing)) options.push({ label: 'wing', targets: ['wing'], cost: wingCost(state, wing), apply: (s) => s.wings++ });
@@ -358,6 +364,8 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       finalHubLevel: 0,
       cafeOpened: null,
       finalCafeLevel: 0,
+      bakeryOpened: null,
+      finalBakeryLevel: 0,
       cafeShare: 0,
       finalWings: 0,
       cateringShare: 0,
@@ -419,8 +427,9 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.finalBusLevel = state.busStopLevel;
     cycle.finalHubLevel = state.hubLevel;
     cycle.finalCafeLevel = state.cafeLevel;
+    cycle.finalBakeryLevel = state.bakeryLevel;
     cycle.finalWings = state.wings;
-    cycle.cafeShare = (cafeIncomePerSecond(state) * cafeAverageFactor() + baristaIncomePerSecond(state)) / Math.max(income(state), 1e-300);
+    cycle.cafeShare = (cafeIncomePerSecond(state) * cafeAverageFactor(cafeMorningFactor(state)) + baristaIncomePerSecond(state)) / Math.max(income(state), 1e-300);
     cycle.cateringShare = cateringIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     cycle.busShare = busIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     const split = incomeBreakdown(state);
@@ -504,6 +513,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (best.label === 'supplier' && cycle.supplierBought === null) cycle.supplierBought = time - cycle.startTime;
     if (best.label === 'supplier') cycle.supplierTimes.push(time - cycle.startTime);
     if (best.label === 'hub' && state.hubLevel === 0) cycle.hubOpened = time - cycle.startTime;
+    if (best.label === 'bakery' && state.bakeryLevel === 0) cycle.bakeryOpened = time - cycle.startTime;
     if (best.label === 'cafe' && state.cafeLevel === 0) cycle.cafeOpened = time - cycle.startTime;
     if (best.label === 'bus' && state.busStopLevel === 0) cycle.busOpened = time - cycle.startTime;
     best.apply(state);

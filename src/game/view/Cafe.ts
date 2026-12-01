@@ -27,6 +27,7 @@ import { Person } from './Person';
 import { FACE_BOTTOM, HOUSE_TOP, SHOP_TOP, paintBakery } from './plotArt';
 import type { StreetTheme } from './streetThemes';
 import type { CityTheme } from './themes';
+import { CASE, CASE_SLOTS, caseVeilTexture, pastryTexture } from './bakeryArt';
 import { terraceChairTexture, terraceTableTexture, TABLE_ART } from './terraceArt';
 
 // The sidewalk cafe on the left plot (GDD 13). Until it is bought the shop front is rented out: shutter
@@ -78,6 +79,13 @@ export class Cafe {
   private visitors = new Set<Person>();
   private special: { bubble: Phaser.GameObjects.Container; glow: Phaser.GameObjects.Image; tweens: Phaser.Tweens.Tween[] } | null = null;
   private steam: Phaser.Time.TimerEvent | null = null;
+  // The pastry case with a bakery partner: an empty-case veil over the baked-in pastries and a row of little pastries
+  // that a delivery fills and the guests' orders slowly empty (cosmetic).
+  private caseVeil: Phaser.GameObjects.Image | null = null;
+  private readonly pastries: Phaser.GameObjects.Image[] = [];
+  private partnered = false;
+  // How full the case is, 0 to 1.
+  private stock = 0;
   // Arrivals follow the coffee rush: 1 normally, more in the morning (set by the scene).
   rush = 1;
   private destroyed = false;
@@ -127,6 +135,7 @@ export class Cafe {
       return;
     }
     this.openArt.forEach((object) => (object as Phaser.GameObjects.Image).setVisible(true));
+    this.applyStock();
     this.syncClosedLook(false);
     if (animate && was <= 0) this.opened();
   }
@@ -258,6 +267,13 @@ export class Cafe {
     add(lights);
     glow(CAFE_HOUSE.left + 150, FACE_BOTTOM + 90, 360, 110, 0.12);
 
+    // The pastry case: with a bakery partner it starts empty and is filled by the deliveries (setPartner).
+    this.caseVeil = add(addArt(scene, CAFE_HOUSE.left + CASE.x, HOUSE_TOP + CASE.y, caseVeilTexture(scene), 0, 0).setDepth(DEPTH.front + 0.01).setVisible(false));
+    CASE_SLOTS.forEach((slot, i) => {
+      const image = addArt(scene, CAFE_HOUSE.left + slot.x, HOUSE_TOP + slot.y, pastryTexture(scene, (i + Math.floor(i / 5)) % 3), 12, 17).setDepth(DEPTH.front + 0.02).setVisible(false);
+      this.pastries.push(add(image));
+    });
+
     // Espresso steam: a puff every second or so while the cafe is open.
     this.steam = scene.time.addEvent({ delay: 850, loop: true, callback: () => this.puff() });
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
@@ -274,6 +290,42 @@ export class Cafe {
       image.setAlpha(0);
       this.scene.tweens.add({ targets: image, alpha: 1, duration: 700 });
     });
+  }
+
+  // Whether a bakery partner supplies the case: it then shows only what the deliveries brought. Without a partner the
+  // case is as painted (always full).
+  setPartner(partnered: boolean): void {
+    if (partnered === this.partnered) return;
+    this.partnered = partnered;
+    if (partnered) this.stock = 0;
+    this.applyStock();
+  }
+
+  // A tray arrived: the case fills up, one pastry after another.
+  restock(): void {
+    if (!this.partnered || this.level <= 0) return;
+    this.stock = 1;
+    this.pastries.forEach((image, i) => {
+      image.setVisible(true).setScale(0);
+      this.scene.tweens.add({ targets: image, scale: 1, delay: i * 55, duration: 200, ease: 'Back.easeOut' });
+    });
+    this.caseVeil?.setVisible(true);
+    this.barista?.face(1);
+    if (this.baristaHolder) this.scene.tweens.add({ targets: this.baristaHolder, y: this.baristaHolder.y + 3, duration: 160, yoyo: true, repeat: 1 });
+  }
+
+  // A pastry went out with a guest: the case slowly runs down.
+  private sellPastry(): void {
+    if (!this.partnered) return;
+    this.stock = Math.max(0, this.stock - 0.1);
+    this.applyStock();
+  }
+
+  private applyStock(): void {
+    const show = this.partnered && this.level > 0;
+    this.caseVeil?.setVisible(show);
+    const count = show ? Math.round(this.stock * this.pastries.length) : 0;
+    this.pastries.forEach((image, i) => image.setVisible(i < count).setScale(1));
   }
 
   // A wisp of steam over the machine's wand.
@@ -374,6 +426,7 @@ export class Cafe {
     await this.delay(1100);
     if (!person.active) return this.leaveQueue(person);
     const kind = Math.random() < 0.6 ? 'cup' : 'bag';
+    if (kind === 'bag') this.sellPastry();
     this.showServed(person, kind);
     this.leaveQueue(person);
     await this.delay(600);

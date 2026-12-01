@@ -1,7 +1,7 @@
 import { CAFE, PARKING_WINGS, WING_IDS, type WingId } from './config';
 import { levelCost } from './formulas';
 import { MAX_LEVELS_PER_BUY, costScale, planLevels, sectionCostScale, spend, type BuyAmount, type BuyPlan } from './actions';
-import { hasWing, incomePerSecond, type EconomyState } from './state';
+import { bakeryBillMultiplier, hasWing, incomePerSecond, type EconomyState } from './state';
 
 // The sidewalk cafe on the left plot (GDD 13): bought once, then levelled like the parking lot. Its
 // income line is in state.ts (cafeRate, cafeIncomePerSecond); this file holds the purchase, the
@@ -80,14 +80,15 @@ export function baristaSeconds(level: number): number {
 // What a special pays now, boosts (Rush, a good review) included.
 export function baristaPayout(state: EconomyState, doubled = false): number {
   if (state.cafeLevel <= 0) return 0;
-  return baristaSeconds(state.cafeLevel) * incomePerSecond(state) * (doubled ? special.adMultiplier : 1);
+  // Fresh pastries from the partner bakery make the special richer, like the cafe's bills.
+  return baristaSeconds(state.cafeLevel) * bakeryBillMultiplier(state) * incomePerSecond(state) * (doubled ? special.adMultiplier : 1);
 }
 
 // The specials' income per second on average while the game is open (the simulation adds it), without boosts.
 export function baristaIncomePerSecond(state: EconomyState): number {
   if (state.cafeLevel <= 0) return 0;
   const averageGap = (special.gapSeconds.min + special.gapSeconds.max) / 2 + special.expireSeconds / 2;
-  return (baristaSeconds(state.cafeLevel) * incomePerSecond(state)) / averageGap;
+  return (baristaSeconds(state.cafeLevel) * bakeryBillMultiplier(state) * incomePerSecond(state)) / averageGap;
 }
 
 // --- Parking wings ---------------------------------------------------------------------------

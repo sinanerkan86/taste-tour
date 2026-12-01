@@ -1,5 +1,5 @@
 import { CAFE, CLEAN, DAY, type DayPhaseId } from './config';
-import { boostMultiplier, cafeIncomePerSecond, incomeBreakdown, specialties, type EconomyState } from './state';
+import { boostMultiplier, cafeIncomePerSecond, cafeMorningFactor, incomeBreakdown, specialties, type EconomyState } from './state';
 
 // The restaurant's day (GDD 6g). While the game is open the restaurant lives through a short day:
 // morning, a lunch rush, afternoon, a dinner rush and the closed hours (09:00-22:00 open, GDD 6h).
@@ -201,26 +201,26 @@ export function dayBonusPerSecond(state: EconomyState, factor = dayArrivalMultip
 
 // The cafe's coffee rush (GDD 13): in the restaurant's morning its arrivals are multiplied by
 // CAFE.morningFactor, falling back to 1 over the last ramp of the morning; closed hours give 0.
-export function cafeFactorAt(fraction: number): number {
+export function cafeFactorAt(fraction: number, morningFactor: number = CAFE.morningFactor): number {
   const index = phaseIndexAt(fraction);
   const id = DAY.phases[index].id;
   if (id === 'closed') return 0;
   if (id !== 'morning') return 1;
   const left = DAY.phases[index].end - fraction;
   const ramp = DAY.rampFraction * 3;
-  return left >= ramp ? CAFE.morningFactor : 1 + (CAFE.morningFactor - 1) * (left / ramp);
+  return left >= ramp ? morningFactor : 1 + (morningFactor - 1) * (left / ramp);
 }
 
 // The cafe's factor now: 0 while the doors are shut (entranceFactor 0), else by the clock.
 export function cafeFactorNow(state: EconomyState, entranceFactor = dayArrivalMultiplier(state)): number {
-  return entranceFactor > 0 ? cafeFactorAt(dayFraction(state.dayTime)) : 0;
+  return entranceFactor > 0 ? cafeFactorAt(dayFraction(state.dayTime), cafeMorningFactor(state)) : 0;
 }
 
 // The average cafe factor over a whole day.
-export function cafeAverageFactor(): number {
+export function cafeAverageFactor(morningFactor: number = CAFE.morningFactor): number {
   const steps = 2000;
   let sum = 0;
-  for (let i = 0; i < steps; i++) sum += cafeFactorAt((i + 0.5) / steps);
+  for (let i = 0; i < steps; i++) sum += cafeFactorAt((i + 0.5) / steps, morningFactor);
   return sum / steps;
 }
 
@@ -254,6 +254,6 @@ export function dayAverageBonusPerSecond(state: EconomyState): number {
     sum += weight * (now.dineIn + now.delivery - base);
   }
   // The cafe: its average factor (the morning's coffee rush, the closed hours) against the plain rate.
-  sum += (cafeAverageFactor() - 1) * cafeIncomePerSecond(state);
+  sum += (cafeAverageFactor(cafeMorningFactor(state)) - 1) * cafeIncomePerSecond(state);
   return sum;
 }

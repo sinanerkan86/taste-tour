@@ -1,4 +1,4 @@
-import { ADS, CAFE, COURIER_HUB, PARKING_WINGS, WING_IDS, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId, type WingId } from './config';
+import { ADS, BAKERY, CAFE, COURIER_HUB, PARKING_WINGS, WING_IDS, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId, type WingId } from './config';
 import { cityCostScale, cityPriceScale, scaledValue } from './formulas';
 import { incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabState, type PerkLevels } from './bonuses';
 import { newChefs, type ChefState } from './chefs';
@@ -59,6 +59,8 @@ export interface EconomyState {
   hubLevel: number;
   // Sidewalk cafe level (0 = the plot is still for rent); starts over with a franchise.
   cafeLevel: number;
+  // Bakery partnership level (0 = none; needs the cafe at BAKERY.minCafeLevel); starts over with a franchise.
+  bakeryLevel: number;
   // Parking wings owned (0, 1 = left, 2 = left and right); starts over with a franchise.
   wings: number;
   // Seconds into the restaurant's day (see day.ts); it only runs while the game is open and survives franchises.
@@ -103,6 +105,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     busStopLevel: 0,
     hubLevel: 0,
     cafeLevel: 0,
+    bakeryLevel: 0,
     wings: 0,
     dayTime: 0,
     dayIndex: 0,
@@ -307,6 +310,16 @@ export function deliveryFlow(state: EconomyState, entranceFactor = 1): DeliveryF
   };
 }
 
+// The bakery partnership's fresh pastries: the cafe's bill is this many times bigger (1 without a partnership).
+export function bakeryBillMultiplier(state: EconomyState): number {
+  return 1 + Math.min(BAKERY.maxBillBonus, BAKERY.billBonusPerLevel * state.bakeryLevel);
+}
+
+// The cafe's morning factor: the coffee rush is stronger with fresh bread from the partner bakery.
+export function cafeMorningFactor(state: EconomyState): number {
+  return CAFE.morningFactor + (state.bakeryLevel > 0 ? BAKERY.morningBonus : 0);
+}
+
 // Customers per second the sidewalk cafe serves at the plain rate (0 while the plot is for rent).
 export function cafeRate(state: EconomyState): number {
   return scaledValue(CAFE.baseRate, state.cafeLevel, MILESTONE_BONUS.section);
@@ -316,7 +329,7 @@ export function cafeRate(state: EconomyState): number {
 // business, see day.ts). It does not use the restaurant's sections.
 export function cafeIncomePerSecond(state: EconomyState, cafeFactor = 1): number {
   if (state.cafeLevel <= 0) return 0;
-  return cafeRate(state) * cafeFactor * billPerCustomer(state) * incomeMultiplier(state) * CAFE.billFraction;
+  return cafeRate(state) * cafeFactor * billPerCustomer(state) * incomeMultiplier(state) * CAFE.billFraction * bakeryBillMultiplier(state);
 }
 
 // Income without the timed boosts, split into the dining room, delivery and the cafe. `entranceFactor`

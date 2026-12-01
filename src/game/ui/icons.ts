@@ -1928,6 +1928,54 @@ export function cafeIcon(scene: Phaser.Scene): string {
   );
 }
 
+export const BAKERY_COLOR = 0xc98a3a;
+
+// A croissant on a round loaf with a wheat ear.
+export function bakeryIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-bakery', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, BAKERY_COLOR, (c) => {
+      // Loaf.
+      c.fillStyle = vGradient(c, -8, 22, [
+        [0, '#e8b36a'],
+        [1, '#b8742f'],
+      ]);
+      ellipse(c, 0, 10, 26, 13);
+      c.fill();
+      outline(c);
+      c.strokeStyle = '#fbe3b4';
+      c.lineWidth = 3;
+      [-12, 0, 12].forEach((x) => {
+        c.beginPath();
+        c.moveTo(x - 3, 5);
+        c.lineTo(x + 3, 12);
+        c.stroke();
+      });
+      // Croissant: a crescent of five rolled segments.
+      const segment = (x: number, y: number, rx: number, ry: number, angle: number, color: string) => {
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        c.fillStyle = color;
+        ellipse(c, 0, 0, rx, ry);
+        c.fill();
+        outline(c, 1.6);
+        c.restore();
+      };
+      segment(-19, -9, 6, 9, -0.7, '#d9902f');
+      segment(19, -9, 6, 9, 0.7, '#d9902f');
+      segment(-11, -15, 8, 10, -0.35, '#e8a642');
+      segment(11, -15, 8, 10, 0.35, '#e8a642');
+      segment(0, -17, 9, 11, 0, '#f2b957');
+      c.strokeStyle = 'rgba(255,240,200,0.7)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-4, -24);
+      c.quadraticCurveTo(0, -22, 4, -24);
+      c.stroke();
+    }),
+  );
+}
+
 export const WING_LEFT_COLOR = 0x3f7a34;
 
 // A shaded lot: a round tree over a parked car's roof.

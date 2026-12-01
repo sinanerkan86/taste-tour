@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { styleTier, type SectionId } from '../../core/economy';
+import { phaseAt, styleTier, type SectionId } from '../../core/economy';
 import { SectionLooks } from './sectionLooks';
 import { DayLight } from './DayLight';
 import { Dirt, type Crew } from './Dirt';
@@ -56,6 +56,7 @@ import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
+import { Bakery } from './Bakery';
 import { Cafe } from './Cafe';
 import { Busker } from './Busker';
 import { Rain } from './Rain';
@@ -136,6 +137,7 @@ export interface ViewState {
   busStopLevel: number;
   hubLevel: number;
   cafeLevel: number;
+  bakeryLevel: number;
   // The pantry shelf: shown once the pantry is open, its crates follow the stock share (0 to 1).
   pantry: { open: boolean; share: number };
   terrace: {
@@ -345,6 +347,8 @@ export class RestaurantView {
   readonly hub: CourierHub;
   // The sidewalk cafe on the left plot.
   readonly cafe: Cafe;
+  // The bakery partnership next to the cafe.
+  readonly bakery: Bakery;
   // The street-food vendor on the pavement (visual life only).
   readonly vendor: StreetVendor;
   // The street musician event's busker (idle until the event starts).
@@ -354,6 +358,8 @@ export class RestaurantView {
   private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
+  // 1 in the restaurant's morning (the bakery's oven is on), else 0.
+  private morning = 0;
   private pantryShelf: Phaser.GameObjects.Image | null = null;
   // Crates on the shelf right now, and whether a supplier's van is on its way (a restock fills the
   // shelf when the crate arrives).
@@ -382,6 +388,8 @@ export class RestaurantView {
     this.surroundings = drawSurroundings(scene, theme, theme.street);
     this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
     this.cafe = new Cafe(scene, theme, theme.street);
+    this.bakery = new Bakery(scene, { handOver: () => this.cafe.restock() });
+    this.bakery.setBikeHider((visible) => this.surroundings.setBakeryBike(visible));
     this.streetLife.walkerStops.push({
       chance: () => this.cafe.stopChance,
       approachX: () => this.cafe.approachX,
@@ -439,6 +447,9 @@ export class RestaurantView {
     this.surroundings.setHubClosed(state.hubLevel <= 0, wasStarted);
     this.hub.sync(state.hubLevel, wasStarted, this.flow.couriers);
     this.cafe.sync(state.cafeLevel, wasStarted);
+    this.bakery.sync(state.bakeryLevel, state.cafeLevel, wasStarted);
+    this.cafe.setPartner(state.bakeryLevel > 0);
+    this.bakery.update(delta / 1000);
     this.busStop.sync(state.busStopLevel, wasStarted);
     this.syncPantry(state.pantry);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
@@ -477,6 +488,7 @@ export class RestaurantView {
   setClosedSign(label: string | null): void {
     // The sidewalk cafe keeps the restaurant's hours: shutter down at night, chairs stacked.
     this.cafe.setOpenHours(label === null, true);
+    this.bakery.setOpenHours(label === null);
     if (label === null) {
       if (!this.closedSign) return;
       const sign = this.closedSign;
@@ -572,6 +584,7 @@ export class RestaurantView {
   // The light of the day (fraction of the day 0 to 1): tints, lamps, sky. Cheap, so the scene calls it often.
   setDay(fraction: number): void {
     this.lamps = this.daylight.update(fraction).lamps;
+    this.morning = phaseAt(fraction) === 'morning' ? 1 : 0;
     this.terrace.setNight(this.lamps);
   }
 
@@ -580,6 +593,7 @@ export class RestaurantView {
     this.daylight.flicker(time, this.lamps);
     this.hub.setLamps(this.lamps, time);
     this.cafe.setLamps(this.lamps, time);
+    this.bakery.setLight(this.lamps, this.morning, time);
     this.vendor.setLamps(this.lamps, time);
     this.lot.setLamps(this.lamps, time);
   }

@@ -536,7 +536,7 @@ export function paintLoaf(ctx: Ctx, cx: number, cy: number, scale: number): void
   ctx.restore();
 }
 
-function paintBread(ctx: Ctx, x: number, shelfY: number, kind: number, random: () => number): void {
+export function paintBread(ctx: Ctx, x: number, shelfY: number, kind: number, random: () => number): void {
   const k = kind % 4;
   ctx.save();
   ctx.translate(x, shelfY);

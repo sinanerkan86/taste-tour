@@ -555,5 +555,13 @@
   "wing.comingSoon": "BIENTÔT",
   "wing.left": "Parking ombragé",
   "wing.right": "Coin recharge",
-  "banner.wingOpen": "Une nouvelle aile de parking est ouverte !"
+  "banner.wingOpen": "Une nouvelle aile de parking est ouverte !",
+  "row.bakery": "Boulangerie partenaire",
+  "row.bakeryClosed": "La boulangerie voisine cuit pour le café : additions du café plus grosses",
+  "row.bakeryLocked": "Café niveau {level} requis",
+  "row.bakeryRate": "Additions du café +{bonus} % · niveau suivant +{next} %",
+  "row.bakeryMax": "Additions du café +{bonus} % · plein de pâtisseries",
+  "banner.bakeryOpen": "La boulangerie est votre partenaire ! Des plateaux frais arrivent au café",
+  "bakery.fresh": "Frais pour le café",
+  "bakery.partner": "PARTENAIRE ?"
 }

@@ -1,4 +1,5 @@
 import {
+  BAKERY,
   CHEF,
   CHEF_IDS,
   DAILY,
@@ -105,6 +106,8 @@ export function parseSave(json: string): SaveData | null {
     hubLevel: finiteOr(saved.deliveryLevel, 0) >= 1 ? Math.max(0, Math.floor(finiteOr(saved.hubLevel, 0))) : 0,
     // The sidewalk cafe needs the lot-free left plot only; parking wings need a lot of a size worth them.
     cafeLevel: Math.max(0, Math.floor(finiteOr(saved.cafeLevel, 0))),
+    // The bakery partnership needs a cafe of the minimum size.
+    bakeryLevel: finiteOr(saved.cafeLevel, 0) >= BAKERY.minCafeLevel ? Math.max(0, Math.floor(finiteOr(saved.bakeryLevel, 0))) : 0,
     wings: finiteOr(saved.parkingLevel, 0) >= 1 ? Math.min(2, Math.max(0, Math.floor(finiteOr(saved.wings, 0)))) : 0,
     // Where the restaurant's day stands (older saves start in the morning).
     dayTime: Math.max(0, finiteOr(saved.dayTime, 0)) % dayLength(),

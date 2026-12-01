@@ -555,5 +555,13 @@
   "wing.comingSoon": "COMING SOON",
   "wing.left": "Shaded lot",
   "wing.right": "EV corner",
-  "banner.wingOpen": "A new parking wing is open!"
+  "banner.wingOpen": "A new parking wing is open!",
+  "row.bakery": "Bakery partner",
+  "row.bakeryClosed": "The bakery next door bakes for the café: bigger café bills",
+  "row.bakeryLocked": "Needs café level {level}",
+  "row.bakeryRate": "Café bills +{bonus}% · next level +{next}%",
+  "row.bakeryMax": "Café bills +{bonus}% · fully stocked",
+  "banner.bakeryOpen": "The bakery is your partner! Fresh trays are on their way to the café",
+  "bakery.fresh": "Fresh for the café",
+  "bakery.partner": "PARTNER?"
 }

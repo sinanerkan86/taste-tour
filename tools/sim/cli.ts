@@ -189,6 +189,16 @@ console.table(
   })),
 );
 
+console.log('Bakery partnership');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    opened: c.bakeryOpened === null ? '-' : formatDuration(c.bakeryOpened),
+    level: c.finalBakeryLevel,
+    'bakery upgrades (%)': Math.round(((c.purchasesByTarget.bakery ?? 0) / Math.max(c.purchases, 1)) * 100),
+  })),
+);
+
 console.log('Final levels');
 console.table(
   result.cycles.map((c) =>

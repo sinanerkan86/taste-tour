@@ -1,4 +1,4 @@
-package com.sinanerkan.tastetour;
+package com.siner.tastetour;
 
 import com.getcapacitor.BridgeActivity;
 

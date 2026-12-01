@@ -29,7 +29,7 @@ Full design: [docs/GDD.md](docs/GDD.md). Keep the GDD up to date when design dec
 
 ## Tech stack
 
-- TypeScript + Phaser 3 + Vite; Android packaging via Capacitor 8 (`android/` is the generated native project, committed; package name `com.sinanerkan.tastetour`)
+- TypeScript + Phaser 3 + Vite; Android packaging via Capacitor 8 (`android/` is the generated native project, committed; package name `com.siner.tastetour`)
 - Big numbers: plain JS numbers for now (enough up to ~1e308); `break_infinity.js` only if later content needs it
 - Ads: `@capacitor-community/admob` (test ad unit IDs only during development)
 - Economy balance is tuned with a simulation script separate from game code

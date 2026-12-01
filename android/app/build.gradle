@@ -16,10 +16,10 @@ def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../packag
 def appVersionCode = appVersion.tokenize('.').collect { it as int }.inject(0) { code, part -> code * 100 + part }
 
 android {
-    namespace = "com.sinanerkan.tastetour"
+    namespace = "com.siner.tastetour"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.sinanerkan.tastetour"
+        applicationId "com.siner.tastetour"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode

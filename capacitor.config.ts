@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   // The Play Store package name; it can never change once the app is published.
-  appId: 'com.sinanerkan.tastetour',
+  appId: 'com.siner.tastetour',
   appName: 'Taste Tour',
   webDir: 'dist',
   plugins: {

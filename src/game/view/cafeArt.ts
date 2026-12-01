@@ -690,7 +690,7 @@ export function cafeCupTexture(scene: Phaser.Scene): string {
 
 // --- Bubbles and the latte heart -----------------------------------------------------------
 
-function bubbleBase(ctx: Ctx, w: number, h: number, fill: [string, string], stroke: string): void {
+export function bubbleBase(ctx: Ctx, w: number, h: number, fill: [string, string], stroke: string): void {
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   roundRect(ctx, 4, 6, w - 8, h - 22, 18);
   ctx.fill();

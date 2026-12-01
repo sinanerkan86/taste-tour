@@ -1553,6 +1553,11 @@ export class RestaurantScene extends Phaser.Scene {
       this.offerBarista();
       return;
     }
+    // The street vendor: a wave and a snack, nothing more.
+    if (this.view.vendor.covers(at)) {
+      this.view.vendor.poke();
+      return;
+    }
     const spot = spotAt(at);
     if (spot) this.panel.showSpot(spot);
     else this.panel.close();

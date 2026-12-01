@@ -57,6 +57,7 @@ import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
 import { Cafe } from './Cafe';
+import { StreetVendor } from './StreetVendor';
 import { CourierHub } from './CourierHub';
 import { Skyline } from './Skyline';
 import { PANTRY_CRATES, SHELF, carriedCrateTexture, pantryShelfTexture } from './pantryArt';
@@ -342,6 +343,8 @@ export class RestaurantView {
   readonly hub: CourierHub;
   // The sidewalk cafe on the left plot.
   readonly cafe: Cafe;
+  // The street-food vendor on the pavement (visual life only).
+  readonly vendor: StreetVendor;
   private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
@@ -371,11 +374,12 @@ export class RestaurantView {
     this.surroundings = drawSurroundings(scene, theme, theme.street);
     this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
     this.cafe = new Cafe(scene, theme, theme.street);
-    this.streetLife.walkerStop = {
+    this.streetLife.walkerStops.push({
       chance: () => this.cafe.stopChance,
       approachX: () => this.cafe.approachX,
       visit: (person) => this.cafe.visit(person),
-    };
+    });
+    this.vendor = new StreetVendor(scene, theme.street, theme.id ?? 'istanbul', this.streetLife);
     this.skyline = new Skyline(scene, theme, theme.id ?? 'istanbul');
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
@@ -563,6 +567,7 @@ export class RestaurantView {
     this.daylight.flicker(time, this.lamps);
     this.hub.setLamps(this.lamps, time);
     this.cafe.setLamps(this.lamps, time);
+    this.vendor.setLamps(this.lamps, time);
     this.lot.setLamps(this.lamps, time);
   }
 

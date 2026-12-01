@@ -42,6 +42,12 @@ export interface Vehicle {
   stop?: { x: number; reached: boolean; done: (vehicle: Vehicle) => void };
 }
 
+export interface WalkerStop {
+  chance: () => number;
+  approachX: () => number;
+  visit: (person: Person) => Promise<void>;
+}
+
 export class StreetLife {
   private readonly vehicles: Vehicle[] = [];
   private readonly walkers = new Set<Person>();
@@ -52,9 +58,9 @@ export class StreetLife {
   private crossers = 0;
   // How busy the street is (1 normal, more in a rush): vehicles and passers-by come that much more often.
   busyness = 1;
-  // A place on the pavement where some passers-by stop (the sidewalk cafe): the chance a walker stops, where it
-  // leaves the lane and what it does there (resolves when it is on its way again).
-  walkerStop: { chance: () => number; approachX: () => number; visit: (person: Person) => Promise<void> } | null = null;
+  // Places on the pavement where some passers-by stop (the sidewalk cafe, the street vendor): each has the chance a
+  // walker stops, where it leaves the lane and what it does there (resolves when it is on its way again).
+  readonly walkerStops: WalkerStop[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -291,8 +297,8 @@ export class StreetLife {
     const y = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
     const person = new Person(this.scene, fromLeft ? STREET_ENDS.left : STREET_ENDS.right, y, 'customer');
     this.walkers.add(person);
-    const stop = this.walkerStop;
-    if (stop && Math.random() < stop.chance()) {
+    const stop = this.walkerStops.find((candidate) => Math.random() < candidate.chance());
+    if (stop) {
       await person.walkTo({ x: stop.approachX(), y }, WALK_SPEED);
       if (person.active) await stop.visit(person);
     }

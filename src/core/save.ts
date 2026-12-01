@@ -21,6 +21,7 @@ import {
   cityCostScale,
   classSeconds,
   dayLength,
+  highestChef,
   recruitedChefs,
   earningsOver,
   labSlotCount,
@@ -138,9 +139,13 @@ export function parseSave(json: string): SaveData | null {
     economy.chefs.levels[id] = Math.min(chefMaxLevel(), Math.max(0, Math.floor(finiteOr(saved.chefs?.levels?.[id], 0))));
   }
   economy.chefs.pool = Math.max(0, Math.floor(finiteOr(saved.chefs?.pool, 0)));
+  // The chef on duty must be recruited. Saves from before the head chef have no entry: the highest-level chef takes the kitchen once.
+  const savedDuty = saved.chefs?.dutyChef;
+  if (savedDuty === undefined) economy.chefs.dutyChef = highestChef(economy.chefs);
+  else economy.chefs.dutyChef = savedDuty !== null && economy.chefs.levels[savedDuty] > 0 ? savedDuty : null;
   // The cooking school needs a recruited chef; a class never runs past its length.
   if (recruitedChefs(economy) < SCHOOL.minChefsRecruited) economy.schoolLevel = 0;
-  economy.schoolProgress = economy.schoolLevel > 0 ? Math.min(economy.schoolProgress, classSeconds(economy.schoolLevel)) : 0;
+  economy.schoolProgress = economy.schoolLevel > 0 ? Math.min(economy.schoolProgress, classSeconds(economy.schoolLevel, economy.chefs)) : 0;
   // Saves from 1.3.0-1.4.x kept cards per chef: they all go into the shared pool.
   const perChef = (saved.chefs as { cards?: Record<string, unknown> } | undefined)?.cards;
   if (typeof perChef === 'object' && perChef !== null) {

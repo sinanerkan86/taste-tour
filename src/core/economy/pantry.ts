@@ -1,5 +1,6 @@
 import { FARM, PANTRY, type SupplierTier } from './config';
 import { costScale, spend } from './actions';
+import { chefSkillSum, type ChefState } from './chefs';
 import { baseIncomePerSecond, type EconomyState } from './state';
 
 // The pantry (GDD 6j): a stock of fresh ingredients measured in seconds of service. While it has
@@ -63,12 +64,22 @@ export function freshBonus(state: { pantry: PantryState; farmLevel: number }): n
   return bonus - PANTRY.freshBonus * PANTRY.restockCostFraction * (1 - supplierOf(state).discount);
 }
 
+// How many times longer the stock lasts than its seconds: the chef who knows the suppliers makes it drain slower.
+export function pantryDrainSlowdown(state: { chefs: ChefState }): number {
+  return 1 + chefSkillSum(state.chefs, 'pantry');
+}
+
+// Seconds of real time the stock still lasts.
+export function pantryTimeLeft(state: { pantry: PantryState; chefs: ChefState }): number {
+  return Math.max(0, state.pantry.stockSeconds) * pantryDrainSlowdown(state);
+}
+
 // How much of the next `seconds` the fresh bonus covers, and the bonus. With auto-order the pantry
 // refills the moment it runs out, so the bonus covers all of it (and `freshBonus` already has the
 // restocking cost taken off, so the money never goes down).
-export function freshCoverage(state: { pantry: PantryState; farmLevel: number }, seconds: number): { seconds: number; bonus: number } {
+export function freshCoverage(state: { pantry: PantryState; farmLevel: number; chefs: ChefState }, seconds: number): { seconds: number; bonus: number } {
   const s = Math.max(seconds, 0);
-  return { seconds: autoOrderActive(state) ? s : Math.min(s, Math.max(0, state.pantry.stockSeconds)), bonus: freshBonus(state) };
+  return { seconds: autoOrderActive(state) ? s : Math.min(s, pantryTimeLeft(state)), bonus: freshBonus(state) };
 }
 
 // The income multiplier right now.
@@ -77,8 +88,8 @@ export function freshMultiplier(state: { pantry: PantryState; farmLevel: number 
 }
 
 // Runs the stock down with time (auto-order keeps it full).
-export function drainPantry(state: { pantry: PantryState }, seconds: number): void {
-  state.pantry.stockSeconds = autoOrderActive(state) ? pantryCapacity(state) : Math.max(0, state.pantry.stockSeconds - seconds);
+export function drainPantry(state: { pantry: PantryState; chefs: ChefState }, seconds: number): void {
+  state.pantry.stockSeconds = autoOrderActive(state) ? pantryCapacity(state) : Math.max(0, state.pantry.stockSeconds - seconds / pantryDrainSlowdown(state));
 }
 
 // Seconds a restock would add.

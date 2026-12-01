@@ -1,4 +1,5 @@
 import { CATERING_FLAVORS, COURIER_HUB, type CateringFlavor } from './config';
+import { chefBonus } from './bonuses';
 import { levelCost } from './formulas';
 import { MAX_LEVELS_PER_BUY, costScale, planLevels, sectionCostScale, spend, type BuyAmount, type BuyPlan } from './actions';
 import { incomePerSecond, type EconomyState } from './state';
@@ -96,7 +97,7 @@ export function cateringSeconds(level: number): number {
 // What a convoy pays now: that many seconds of income, boosts (Rush, a good review) included.
 export function cateringPayout(state: EconomyState, doubled = false): number {
   if (state.hubLevel <= 0) return 0;
-  return cateringSeconds(state.hubLevel) * incomePerSecond(state) * (doubled ? catering.adMultiplier : 1);
+  return cateringSeconds(state.hubLevel) * incomePerSecond(state) * (1 + chefBonus(state, 'catering')) * (doubled ? catering.adMultiplier : 1);
 }
 
 // Scooters in a convoy for this level.
@@ -111,5 +112,5 @@ export function convoySize(level: number, random: () => number = Math.random): n
 export function cateringIncomePerSecond(state: EconomyState): number {
   if (state.hubLevel <= 0) return 0;
   const averageGap = (catering.gapSeconds.min + catering.gapSeconds.max) / 2;
-  return (cateringSeconds(state.hubLevel) * incomePerSecond(state)) / averageGap;
+  return (cateringSeconds(state.hubLevel) * incomePerSecond(state) * (1 + chefBonus(state, 'catering'))) / averageGap;
 }

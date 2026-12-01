@@ -1,6 +1,6 @@
 import { ADS, BAKERY, CAFE, COURIER_HUB, PARKING_WINGS, WING_IDS, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId, type WingId } from './config';
 import { cityCostScale, cityPriceScale, scaledValue } from './formulas';
-import { incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabState, type PerkLevels } from './bonuses';
+import { chefBonus, incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabState, type PerkLevels } from './bonuses';
 import { newChefs, type ChefState } from './chefs';
 import { newPurchases, type Purchases } from './shop';
 import { newDaily, type DailyState } from './daily';
@@ -156,7 +156,12 @@ export function sectionRates(state: EconomyState, entranceFactor = 1): Record<Se
 
 // Drivers per second the parking lot brings in (0 without a lot).
 export function parkingRate(state: EconomyState): number {
-  return scaledValue(PARKING.baseRate, state.parkingLevel, MILESTONE_BONUS.section) * (state.valet ? VALET.rateMultiplier : 1) * (1 + wingBonus(state, 'rateBonus'));
+  return (
+    scaledValue(PARKING.baseRate, state.parkingLevel, MILESTONE_BONUS.section) *
+    (state.valet ? VALET.rateMultiplier : 1) *
+    (1 + wingBonus(state, 'rateBonus')) *
+    (1 + chefBonus(state, 'parking'))
+  );
 }
 
 // Whether a parking wing is open (the left one comes first).
@@ -171,7 +176,7 @@ export function wingBonus(state: EconomyState, key: 'rateBonus' | 'extraBillBonu
 
 // Seated customers per second the roof terrace adds (0 while it is closed).
 export function terraceRate(state: EconomyState): number {
-  return scaledValue(TERRACE.baseRate, state.terraceLevel, MILESTONE_BONUS.section) * (state.roofBar ? ROOF_BAR.rateMultiplier : 1);
+  return scaledValue(TERRACE.baseRate, state.terraceLevel, MILESTONE_BONUS.section) * (state.roofBar ? ROOF_BAR.rateMultiplier : 1) * (1 + chefBonus(state, 'terrace'));
 }
 
 export interface SeatingSplit {
@@ -288,7 +293,7 @@ export function reviewLengthFactor(state: EconomyState): number {
 
 // Delivery orders per second the couriers could take out (0 while delivery is closed).
 export function courierRate(state: EconomyState): number {
-  return scaledValue(DELIVERY.baseRate, state.deliveryLevel, MILESTONE_BONUS.section) * hubRateMultiplier(state);
+  return scaledValue(DELIVERY.baseRate, state.deliveryLevel, MILESTONE_BONUS.section) * hubRateMultiplier(state) * (1 + chefBonus(state, 'delivery'));
 }
 
 // The hub's scooters: couriers take this many times more orders (1 without a hub).
@@ -344,7 +349,7 @@ export function cafeRate(state: EconomyState): number {
 // business, see day.ts). It does not use the restaurant's sections.
 export function cafeIncomePerSecond(state: EconomyState, cafeFactor = 1): number {
   if (state.cafeLevel <= 0) return 0;
-  return cafeRate(state) * cafeFactor * billPerCustomer(state) * incomeMultiplier(state) * CAFE.billFraction * bakeryBillMultiplier(state);
+  return cafeRate(state) * cafeFactor * billPerCustomer(state) * incomeMultiplier(state) * CAFE.billFraction * bakeryBillMultiplier(state) * (1 + chefBonus(state, 'cafe'));
 }
 
 // Income without the timed boosts, split into the dining room, delivery and the cafe. `entranceFactor`

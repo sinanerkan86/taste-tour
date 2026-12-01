@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { phaseAt, styleTier, type SectionId } from '../../core/economy';
+import { phaseAt, styleTier, type ChefId, type SectionId } from '../../core/economy';
 import { SectionLooks } from './sectionLooks';
 import { DayLight } from './DayLight';
 import { Dirt, type Crew } from './Dirt';
@@ -65,6 +65,7 @@ import { addSchoolSquare } from './schoolArt';
 import { FARMHAND_LOOK, Farm } from './Farm';
 import { CART_ART, addFarmFrontage, cartTexture } from './farmArt';
 import { Cafe } from './Cafe';
+import { HeadChef } from './HeadChef';
 import { Busker } from './Busker';
 import { Rain } from './Rain';
 import { StreetVendor } from './StreetVendor';
@@ -117,6 +118,8 @@ const CLIMB_SECONDS = 6;
 type Status = 'sleep' | 'noPlates' | 'passFull' | 'bill' | 'kitchenBusy' | 'busy';
 
 export interface ViewState {
+  // The recruited chef on duty in the kitchen (null: nobody).
+  dutyChef: ChefId | null;
   rates: Record<SectionId, number>;
   levels: Record<SectionId, number>;
   customersPerSecond: number;
@@ -364,6 +367,8 @@ export class RestaurantView {
   readonly nameBoard: NameBoard;
   // The sidewalk cafe on the left plot.
   readonly cafe: Cafe;
+  // The recruited chef on duty, cooking at the head of the pass.
+  readonly headChef: HeadChef;
   // The bakery partnership next to the cafe.
   readonly bakery: Bakery;
   // The cooking school past the bakery: students, a clock, and a graduation bubble.
@@ -450,6 +455,7 @@ export class RestaurantView {
     });
     this.cashier = this.addPerson(new Person(scene, CASHIER_STAFF.x, CASHIER_STAFF.y, 'cashier'));
     this.dishwasher = this.addPerson(new Person(scene, DISHWASHER.x, DISHWASHER.y, 'dishwasher'));
+    this.headChef = new HeadChef(scene, { addPerson: (person) => this.addPerson(person), removePerson: (person) => this.removePerson(person) });
     this.dishCrew = { person: this.dishwasher, home: DISHWASHER, busy: false };
     this.cashierCrew = { person: this.cashier, home: CASHIER_STAFF, busy: false };
     this.dishCrews = [this.dishCrew];
@@ -470,6 +476,7 @@ export class RestaurantView {
     this.state = state;
     this.flow = computeFlow(state);
     this.syncStaff(this.flow);
+    this.headChef.sync(state.dutyChef, wasStarted);
     this.syncDelivery(this.flow, wasStarted);
     this.lot.sync(state.parking.level, state.parking.valet, state.parking.wings, wasStarted);
     this.surroundings.setHubClosed(state.hubLevel <= 0, wasStarted);
@@ -497,6 +504,7 @@ export class RestaurantView {
     this.updateStatuses(delta / 1000);
 
     this.animateSteam(time);
+    this.headChef.update(time, delta);
     this.people.forEach((p) => p.animate(time));
     this.streetLife.update(time, delta);
     this.busker.update(time, delta);
@@ -528,6 +536,7 @@ export class RestaurantView {
     this.bakery.setOpenHours(label === null);
     this.farm.setOpenHours(label === null);
     this.school.setOpenHours(label === null);
+    this.headChef.setOpenHours(label === null);
     if (label === null) {
       if (!this.closedSign) return;
       const sign = this.closedSign;

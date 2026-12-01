@@ -116,6 +116,12 @@ import {
   buyCafeLevels,
   buyWing,
   baristaPayout,
+  newSignature,
+  setDutyChef,
+  signaturePayout,
+  stepSignature,
+  takeSignature,
+  type SignatureState,
   newBarista,
   stepBarista,
   takeBarista,
@@ -348,6 +354,9 @@ export class RestaurantScene extends Phaser.Scene {
   // where the edge pointer sends the player.
   private barista: BaristaState = newBarista();
   private baristaModal: BaristaModal | null = null;
+  // The chef on duty's signature plate (kept while the game is open, never saved) and who the view shows on duty.
+  private signature: SignatureState = newSignature();
+  private lastDuty: ChefId | null = null;
   // The cooking school's graduation dialog.
   private schoolModal: SchoolModal | null = null;
   private parkingModal: ParkingModal | null = null;
@@ -454,6 +463,8 @@ export class RestaurantScene extends Phaser.Scene {
     this.cateringModal = null;
     this.barista = newBarista();
     this.baristaModal = null;
+    this.signature = newSignature();
+    this.lastDuty = null;
     this.schoolModal = null;
     this.parkingModal = null;
     this.daySince = Infinity;
@@ -496,6 +507,19 @@ export class RestaurantScene extends Phaser.Scene {
         this.economy.bakeryLevel = bakery;
       }
       if (params.has('barista') && this.economy.cafeLevel > 0) this.barista.countdown = 0.5;
+      // /?duty=<chefId> puts that chef on duty (recruiting them at level 1 if needed), /?signature=1 brings a signature plate in a few seconds (a chef on duty is found if needed)
+      const duty = params.get('duty');
+      if (duty && (CHEF_IDS as readonly string[]).includes(duty)) {
+        this.economy.chefs.levels[duty as ChefId] = Math.max(Number(params.get('dutylevel')) || 1, this.economy.chefs.levels[duty as ChefId]);
+        setDutyChef(this.economy, duty as ChefId);
+      }
+      if (params.has('signature')) {
+        if (this.economy.chefs.dutyChef === null) {
+          this.economy.chefs.levels[CHEF_IDS[0]] = Math.max(1, this.economy.chefs.levels[CHEF_IDS[0]]);
+          setDutyChef(this.economy, CHEF_IDS[0]);
+        }
+        this.signature.countdown = 2;
+      }
       const wings = Number(params.get('wings'));
       if (Number.isInteger(wings) && wings > 0) {
         this.economy.parkingLevel = Math.max(this.economy.parkingLevel, 30);
@@ -530,7 +554,7 @@ export class RestaurantScene extends Phaser.Scene {
         this.economy.schoolLevel = school;
         this.economy.schoolProgress = 0;
       }
-      if (params.has('graduate') && this.economy.schoolLevel > 0) this.economy.schoolProgress = Math.max(0, classSeconds(this.economy.schoolLevel) - 4);
+      if (params.has('graduate') && this.economy.schoolLevel > 0) this.economy.schoolProgress = Math.max(0, classSeconds(this.economy.schoolLevel, this.economy.chefs) - 4);
       const daylen = Number(params.get('daylen'));
       if (daylen > 0) setDayLength(daylen);
       const day = params.get('day') as DayPhaseId | null;
@@ -610,6 +634,7 @@ export class RestaurantScene extends Phaser.Scene {
       else if (kind === 'closed') this.room.uncover();
     };
     this.panel.onSpotChange = (spot) => {
+      this.view.headChef.setFocused(spot === 'kitchen');
       if (spot) this.room.reveal(SPOT_ANCHORS[spot], this.panel.restingTop);
       this.refreshSpotMarkers();
     };
@@ -1267,7 +1292,7 @@ export class RestaurantScene extends Phaser.Scene {
 
   private openChefs(): void {
     if (this.chefsModal?.active) return;
-    this.chefsModal = new ChefsModal(this, () => this.economy, (id) => this.levelUpChef(id), UI_DEPTH + 100);
+    this.chefsModal = new ChefsModal(this, () => this.economy, (id) => this.levelUpChef(id), (id) => this.putOnDuty(id), UI_DEPTH + 100);
   }
 
   private levelUpChef(id: ChefId): boolean {
@@ -1275,6 +1300,15 @@ export class RestaurantScene extends Phaser.Scene {
     const level = this.economy.chefs.levels[id];
     const name = chefName(id);
     banner(this, BANNER_Y, level === 1 ? t('chefs.joined', { name }) : t('chefs.leveled', { name, level }), PALETTE.success, UI_DEPTH + 151);
+    void this.saveGame();
+    this.refreshUi();
+    return true;
+  }
+
+  // The player puts a recruited chef in charge of the kitchen.
+  private putOnDuty(id: ChefId): boolean {
+    if (this.economy.chefs.dutyChef === id || !setDutyChef(this.economy, id)) return false;
+    this.note(t('chefs.dutyNote', { name: chefName(id) }));
     void this.saveGame();
     this.refreshUi();
     return true;
@@ -2135,6 +2169,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.updateBus(delta / 1000);
     this.updateCatering(delta / 1000);
     this.updateBarista(delta / 1000);
+    this.updateSignature(delta / 1000);
     // The coffee rush brings more passers-by to the cafe in the morning.
     this.view.cafe.rush = Math.max(1, cafeFactorNow(this.economy, dayFactor));
     this.edgeCues.update(delta, time);
@@ -2146,6 +2181,7 @@ export class RestaurantScene extends Phaser.Scene {
     const boost = boostMultiplier(this.economy);
     this.view.update(
       {
+        dutyChef: this.economy.chefs.dutyChef,
         rates: sectionRates(this.economy, viewFactor),
         arrivalSurge: dayFactor > 1 ? 1 + (dayFactor - 1) * RUSH_SURGE_SHARE : dayFactor,
         levels: this.economy.sectionLevels,
@@ -2216,6 +2252,15 @@ export class RestaurantScene extends Phaser.Scene {
       sparkle(this, at.x, at.y, PALETTE.saffron, ROOM_FX_DEPTH);
       this.offerCatering();
       return;
+    }
+    // The signature plate waits over the chef on duty: tapping the chef opens it; otherwise a tap on the chef shows the name tag.
+    if (this.view.headChef.covers(at)) {
+      if (this.view.headChef.hasPlate) {
+        sparkle(this, at.x, at.y, PALETTE.saffron, ROOM_FX_DEPTH);
+        this.serveSignature();
+        return;
+      }
+      this.view.headChef.poke();
     }
     // A Barista special waits over the cafe: tapping the shop takes it.
     if (this.view.cafe.hasSpecial && this.view.cafe.covers(at)) {
@@ -2447,6 +2492,47 @@ export class RestaurantScene extends Phaser.Scene {
       this.track('upgrades', bought);
       this.celebratePurchase();
     }
+    this.refreshUi();
+  }
+
+  // The chef on duty's signature plate: now and then while the doors are open the chef raises a glowing cloche over
+  // their head and it waits 30 seconds (no penalty if nobody taps it). Never offline, no ad.
+  private updateSignature(seconds: number): void {
+    const { headChef } = this.view;
+    const duty = this.economy.chefs.dutyChef;
+    if (duty !== this.lastDuty) {
+      // A new chef in charge starts the timetable over.
+      this.lastDuty = duty;
+      headChef.showPlate(false);
+      if (duty === null || this.signature.secondsLeft > 0) this.signature = newSignature();
+    }
+    const open = this.open === true;
+    // The plate goes home with the restaurant's closing.
+    if (!open && this.signature.secondsLeft > 0) {
+      this.signature.secondsLeft = 0;
+      headChef.showPlate(false);
+    }
+    const event = stepSignature(this.signature, seconds, open, duty !== null);
+    if (event === 'appeared') {
+      headChef.showPlate(true);
+      audio.play('unlock', 0.8);
+    } else if (event === 'expired') headChef.showPlate(false);
+  }
+
+  // The plate is opened: coins fly to the HUD and the chef makes a happy hop.
+  private serveSignature(): void {
+    if (!takeSignature(this.signature)) return;
+    const payout = signaturePayout(this.economy);
+    earn(this.economy, payout);
+    this.dayEarned += payout;
+    audio.play('coin');
+    const at = this.view.headChef.platePoint;
+    void this.view.headChef.openPlate();
+    confetti(this, at.x, at.y + 120, ROOM_FX_DEPTH);
+    floatingText(this, at.x, at.y - 10, `+${formatNumber(payout)}`, PALETTE.saffron, 64, ROOM_FX_DEPTH);
+    for (let i = 0; i < 6; i++) this.time.delayedCall(i * 90, () => this.flyCoinToHud(this.room.toScreen({ x: at.x + Phaser.Math.Between(-60, 60), y: at.y + 200 })));
+    this.note(t('chef.signature.served'));
+    void this.saveGame();
     this.refreshUi();
   }
 

@@ -1,6 +1,6 @@
 import { BUS_STOP, MILESTONE_BONUS } from './config';
 import { levelCost, scaledValue } from './formulas';
-import { incomeMultiplier } from './bonuses';
+import { chefBonus, incomeMultiplier } from './bonuses';
 import { cateringIncomePerSecond } from './courierHub';
 import { baristaIncomePerSecond } from './cafe';
 import { billPerCustomer, boostMultiplier, incomePerSecond, sectionRates, throughput, type EconomyState } from './state';
@@ -33,12 +33,12 @@ export function busGroupSize(state: EconomyState): number {
 
 // What one bus pays, boosts included (Rush and a good review count when it arrives).
 export function busPayout(state: EconomyState): number {
-  return busGroupSize(state) * billPerCustomer(state) * incomeMultiplier(state) * BUS_STOP.billFraction * boostMultiplier(state);
+  return busGroupSize(state) * billPerCustomer(state) * incomeMultiplier(state) * BUS_STOP.billFraction * boostMultiplier(state) * (1 + chefBonus(state, 'bus'));
 }
 
 // The buses' income per second on average, without boosts.
 export function busIncomePerSecond(state: EconomyState): number {
-  return busFlow(state).ridersPerSecond * billPerCustomer(state) * incomeMultiplier(state) * BUS_STOP.billFraction;
+  return busFlow(state).ridersPerSecond * (1 + chefBonus(state, 'bus')) * billPerCustomer(state) * incomeMultiplier(state) * BUS_STOP.billFraction;
 }
 
 // Income per second while the game is open: the steady income plus the buses, the hub's catering orders and the cafe's Barista specials on average.

@@ -8,6 +8,8 @@ import {
   farmFreshBonus,
   nextSupplier,
   pantryCapacity,
+  pantryDrainSlowdown,
+  pantryTimeLeft,
   pantryShare,
   restockCost,
   supplierOf,
@@ -147,7 +149,7 @@ export class PantryModal extends Phaser.GameObjects.Container {
     const auto = autoOrderActive(state);
     const share = auto ? 1 : pantryShare(state);
 
-    this.stockText.setText(t('pantry.stock', { time: tDurationShort(Math.ceil(state.pantry.stockSeconds)), total: tDurationShort(pantryCapacity(state)) }));
+    this.stockText.setText(t('pantry.stock', { time: tDurationShort(Math.ceil(pantryTimeLeft(state))), total: tDurationShort(pantryCapacity(state) * pantryDrainSlowdown(state)) }));
     this.stockBar.clear();
     this.stockBar.fillStyle(0x000000, 0.14).fillRoundedRect(this.barX, this.barY, BAR.width, BAR.height, 8);
     const color = share > 0.25 ? 0x4a8c3a : share > 0 ? 0xe0a100 : 0xc0392b;

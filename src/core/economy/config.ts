@@ -643,7 +643,11 @@ export const PERK = {
 // Chef collection: one famous chef per city of the tour (in CITIES order). Chef cards are earned
 // while playing; enough cards recruit a chef and then level them up. Chefs are permanent and
 // each one is good at one thing (GDD 6f).
-export const CHEF_IDS = ['selim', 'giulia', 'amelie', 'karim', 'priya', 'malee', 'kenji', 'lucas', 'sofia', 'jordan'] as const;
+export const FIRST_CHEF_IDS = ['selim', 'giulia', 'amelie', 'karim', 'priya', 'malee', 'kenji', 'lucas', 'sofia', 'jordan'] as const;
+// The second chef of each city (same order), who joins once the city's first chef is level 2 (GDD 6f).
+export const SECOND_CHEF_IDS = ['emre', 'marco', 'chloe', 'nour', 'arjun', 'ploy', 'haruka', 'bruna', 'diego', 'grace'] as const;
+export const CHEF_IDS = [...FIRST_CHEF_IDS, ...SECOND_CHEF_IDS] as const;
+export type FirstChefId = (typeof FIRST_CHEF_IDS)[number];
 export type ChefId = (typeof CHEF_IDS)[number];
 
 export type ChefSkill =
@@ -656,7 +660,17 @@ export type ChefSkill =
   | 'research'
   | 'vip'
   | 'rush'
-  | 'stars';
+  | 'stars'
+  | 'cafe'
+  | 'delivery'
+  | 'terrace'
+  | 'expenses'
+  | 'pantry'
+  | 'catering'
+  | 'school'
+  | 'bus'
+  | 'barista'
+  | 'parking';
 
 // Each chef's skill, and what one level of it adds (a fraction, or seconds for offline and rush).
 export const CHEFS: Record<ChefId, { skill: ChefSkill; perLevel: number }> = {
@@ -670,6 +684,17 @@ export const CHEFS: Record<ChefId, { skill: ChefSkill; perLevel: number }> = {
   lucas: { skill: 'vip', perLevel: 0.2 },
   sofia: { skill: 'rush', perLevel: 30 * MINUTE },
   jordan: { skill: 'stars', perLevel: 0.05 },
+  // The second chefs work on the newer systems. `expenses` is percentage points off the running cost share (0.01 = 1 point).
+  emre: { skill: 'cafe', perLevel: 0.1 },
+  marco: { skill: 'delivery', perLevel: 0.1 },
+  chloe: { skill: 'terrace', perLevel: 0.1 },
+  nour: { skill: 'expenses', perLevel: 0.01 },
+  arjun: { skill: 'pantry', perLevel: 0.1 },
+  ploy: { skill: 'catering', perLevel: 0.2 },
+  haruka: { skill: 'school', perLevel: 0.1 },
+  bruna: { skill: 'bus', perLevel: 0.15 },
+  diego: { skill: 'barista', perLevel: 0.2 },
+  grace: { skill: 'parking', perLevel: 0.1 },
 };
 
 export const CHEF = {
@@ -681,6 +706,22 @@ export const CHEF = {
   franchiseCards: 3,
   // A good review from the food critic.
   criticCards: 1,
+  // The second chef of a city can join once the city's first chef has this level.
+  secondChefNeedsLevel: 2,
+  // The chef on duty cooks in the kitchen (GDD 6f): kitchen speed per chef level on top of the chef's own skill, and the
+  // signature plate they raise now and then while the restaurant is open (never offline, no ad).
+  duty: {
+    kitchenPerLevel: 0.04,
+    signature: {
+      firstGapSeconds: 150,
+      gapSeconds: { min: 180, max: 300 },
+      // How long the plate waits.
+      expireSeconds: 30,
+      // Seconds of income it pays: base plus this much per chef level.
+      baseSeconds: 15,
+      secondsPerLevel: 5,
+    },
+  },
 };
 
 // In-app purchases. Ids are the Play product ids. One-time products are kept forever (acknowledged, never consumed); consumables

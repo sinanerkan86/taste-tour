@@ -1,7 +1,5 @@
 import {
   ADS,
-  CHEF_IDS,
-  CHEFS,
   LAB,
   OFFLINE,
   PERK,
@@ -16,7 +14,7 @@ import {
   type PerkId,
   type ResearchId,
 } from './config';
-import type { ChefState } from './chefs';
+import { chefSkillSum, dutyKitchenBonus, type ChefState } from './chefs';
 import type { Purchases } from './shop';
 import { netMultiplier, type SavingsLevels } from './expenses';
 
@@ -64,9 +62,7 @@ interface Bonuses {
 
 // What the recruited chefs with this skill add together (see CHEFS for the units).
 export function chefBonus(state: Bonuses, skill: ChefSkill): number {
-  let sum = 0;
-  for (const id of CHEF_IDS) if (CHEFS[id].skill === skill) sum += state.chefs.levels[id] * CHEFS[id].perLevel;
-  return sum;
+  return chefSkillSum(state.chefs, skill);
 }
 
 // Every permanent income bonus together: Chef Stars, Secret Spices, Famous Chain, the chefs, the
@@ -82,9 +78,9 @@ export function incomeMultiplier(state: Bonuses): number {
   );
 }
 
-// Section speed from the chefs (kitchen and waiters).
+// Section speed from the chefs (kitchen and waiters); the chef on duty adds to the kitchen on top of their own skill.
 export function sectionRateMultiplier(state: Bonuses, section: string): number {
-  if (section === 'kitchen') return 1 + chefBonus(state, 'kitchen');
+  if (section === 'kitchen') return 1 + chefBonus(state, 'kitchen') + dutyKitchenBonus(state.chefs);
   if (section === 'waiters') return 1 + chefBonus(state, 'waiters');
   return 1;
 }

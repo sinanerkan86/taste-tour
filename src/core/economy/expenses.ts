@@ -1,3 +1,4 @@
+import { chefSkillSum, type ChefState } from './chefs';
 import { EXPENSE_IDS, EXPENSES, SAVINGS, SAVINGS_IDS, type ExpenseId, type SavingsId } from './config';
 
 // Savings tier per track (0 = none bought yet, up to the track's tier count).
@@ -13,6 +14,7 @@ export function savingsMaxTier(id: SavingsId): number {
 
 interface Savings {
   savings: SavingsLevels;
+  chefs: ChefState;
 }
 
 // Share of the gross revenue one expense takes at the given tier of the track that lowers it.
@@ -23,7 +25,8 @@ export function shareAtTier(expense: ExpenseId, id: SavingsId, tier: number): nu
   return base + ((final - base) * Math.min(tier, savingsMaxTier(id))) / savingsMaxTier(id);
 }
 
-// Per expense: the share of the gross revenue after the savings the player bought.
+// Per expense: the share of the gross revenue after the savings the player bought and the chefs who keep the books
+// (their points come off the total, spread over the expenses in proportion; the rate never goes below 0).
 export function expenseShares(state: Savings): Record<ExpenseId, number> {
   const shares = { ...EXPENSES };
   for (const id of SAVINGS_IDS) {
@@ -31,6 +34,9 @@ export function expenseShares(state: Savings): Record<ExpenseId, number> {
       if (SAVINGS[id].finalShares[expense] !== undefined) shares[expense] = shareAtTier(expense, id, state.savings[id]);
     }
   }
+  const total = EXPENSE_IDS.reduce((sum, id) => sum + shares[id], 0);
+  const cut = Math.min(total, chefSkillSum(state.chefs, 'expenses'));
+  if (cut > 0 && total > 0) for (const id of EXPENSE_IDS) shares[id] *= (total - cut) / total;
   return shares;
 }
 

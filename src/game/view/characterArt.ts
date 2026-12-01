@@ -71,6 +71,10 @@ export type Part =
   | 'helmetStrap'
   | 'sunGlasses'
   | 'roundGlasses'
+  | 'squareGlasses'
+  | 'beard'
+  | 'moustache'
+  | 'toqueBand'
   | 'deliveryBag';
 
 const PAINTERS: Record<Part, (ctx: Ctx) => void> = {
@@ -135,6 +139,10 @@ const PAINTERS: Record<Part, (ctx: Ctx) => void> = {
   helmetStrap: paintHelmetStrap,
   sunGlasses: paintSunGlasses,
   roundGlasses: paintRoundGlasses,
+  squareGlasses: paintSquareGlasses,
+  beard: paintBeard,
+  moustache: paintMoustache,
+  toqueBand: paintToqueBand,
   deliveryBag: paintDeliveryBag,
 };
 
@@ -1170,6 +1178,87 @@ function paintRoundGlasses(ctx: Ctx): void {
   ctx.beginPath();
   ctx.moveTo(-3.5, -109);
   ctx.lineTo(3.5, -109);
+  ctx.stroke();
+}
+
+// Chefs' second look: thin square glasses.
+function paintSquareGlasses(ctx: Ctx): void {
+  ctx.strokeStyle = '#2a2a2a';
+  ctx.lineWidth = 2;
+  [-10, 10].forEach((x) => {
+    roundRect(ctx, x - 7, -114, 14, 11, 2.5);
+    ctx.stroke();
+  });
+  ctx.beginPath();
+  ctx.moveTo(-3, -110);
+  ctx.lineTo(3, -110);
+  ctx.moveTo(-17, -111);
+  ctx.lineTo(-22, -112);
+  ctx.moveTo(17, -111);
+  ctx.lineTo(22, -112);
+  ctx.stroke();
+}
+
+// A beard around the mouth, painted light so it takes the hair color as a tint.
+function paintBeard(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -104, -80, [
+    [0, '#ffffff'],
+    [1, '#a8a8a8'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(-21, -106);
+  ctx.quadraticCurveTo(-23, -86, -10, -80);
+  ctx.quadraticCurveTo(0, -76, 10, -80);
+  ctx.quadraticCurveTo(23, -86, 21, -106);
+  ctx.quadraticCurveTo(15, -100, 11, -101);
+  ctx.quadraticCurveTo(0, -104, -11, -101);
+  ctx.quadraticCurveTo(-15, -100, -21, -106);
+  ctx.closePath();
+  ctx.fill();
+  // The smile stays visible through the beard.
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.moveTo(-7.5, -99.5);
+  ctx.quadraticCurveTo(0, -97.5, 7.5, -99.5);
+  ctx.quadraticCurveTo(0, -88, -7.5, -99.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#f08a8a';
+  ellipse(ctx, 0, -94.5, 3, 1.6);
+  ctx.fill();
+}
+
+// A curled moustache over the lip.
+function paintMoustache(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -106, -98, [
+    [0, '#ffffff'],
+    [1, '#b0b0b0'],
+  ]);
+  [-1, 1].forEach((side) => {
+    ctx.beginPath();
+    ctx.moveTo(0, -102.5);
+    ctx.quadraticCurveTo(side * 6, -106.5, side * 12, -103.5);
+    ctx.quadraticCurveTo(side * 15, -102, side * 14.5, -99.5);
+    ctx.quadraticCurveTo(side * 10, -101.5, side * 6, -100);
+    ctx.quadraticCurveTo(side * 2, -99.5, 0, -100.5);
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+// A band around the base of the toque, painted white to be tinted (the chef on duty wears a gold one).
+function paintToqueBand(ctx: Ctx): void {
+  ctx.fillStyle = vGradient(ctx, -131, -124, [
+    [0, '#ffffff'],
+    [0.5, '#f0f0f0'],
+    [1, '#b8b8b8'],
+  ]);
+  roundRect(ctx, -18.5, -131, 37, 7, 2.5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 0.8;
   ctx.stroke();
 }
 

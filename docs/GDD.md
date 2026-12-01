@@ -320,7 +320,30 @@ A city on pace gives about 9-12 cards: enough to bring one chef to level 3-4, or
 
 Saves from before the collection (save version 1) are paid back once on load: 9 cards (6 dishes + franchise) per finished city, plus the dishes already on the menu in the current city. Saves from 1.3.0-1.4.1 kept cards per chef; those go into the pool.
 
-Later ideas: the head chef of the city cooking in the kitchen; more chefs per city.
+### Second chefs (added 2026-12-01)
+
+Every city has a second chef (twenty in all). They join for the same card costs once the tour has reached their city **and** the city's first chef is level 2; until then they are silhouettes ("Needs Selim Lv 2" or "Joins in Rome"). Their skills work on the newer systems, applied where each system computes its number:
+
+| Chef | City | Skill per level |
+|---|---|---|
+| Emre | Istanbul | Cafe income +10% |
+| Marco | Rome | Courier rate +10% |
+| Chloé | Paris | Terrace seating rate +10% |
+| Nour | Cairo | Running costs -1 percentage point (never below 0) |
+| Arjun | Mumbai | Pantry stock lasts +10% longer |
+| Ploy | Bangkok | Catering payouts +20% |
+| Haruka | Tokyo | Cooking school classes 10% shorter (at least 25% of the length is kept) |
+| Bruna | Rio de Janeiro | Bus stop payouts +15% |
+| Diego | Mexico City | Barista's special +20% |
+| Grace | New York | Parking drivers +10% |
+
+The collection dialog is a scrolling list with one row per city and the two chefs side by side. The simulation does not count chef skills.
+
+### Head chef on duty
+
+One recruited chef is **on duty** (`chefs.dutyChef`, kept through franchises and saves; the first chef recruited goes on duty by itself, saves from before it get the highest-level chef once, and the dialog's "Put on duty" button changes it). The chef on duty adds +4% kitchen speed per level (up to +20%) on top of their own skill. In the scene they stand at the head of the pass in their own look, larger than the line cooks and in a toque with a gold band (the line cooks still follow the economy's staff count): they taste with a spoon, season with a flourish and plate. A name tag shows over them only while the kitchen is open in the drawer or after a tap. They go home at closing time.
+
+**Signature dish:** while the game and the restaurant are open (never offline), every 3-5 minutes the chef lifts a glowing cloche overhead for 30 seconds. Tapping it pays 15 seconds of income plus 5 seconds per chef level (Rush and reviews count), coins fly to the HUD and the chef hops for joy. No ad. Logic and timing in `src/core/economy/signature.ts`, config in `CHEF.duty`. Dev: `/?duty=<chefId>`, `/?signature=1`.
 
 ## 6i. Running costs and savings (added 2026-12-01)
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHEF,
-  CHEF_IDS,
+  FIRST_CHEF_IDS,
   DAILY,
   SHOP,
   baseIncomePerSecond,
@@ -30,7 +30,7 @@ describe('chef collection', () => {
   it('has one chef per city of the tour', () => {
     expect(chefOfCity(0)).toBe('selim');
     expect(chefOfCity(6)).toBe('kenji');
-    expect(chefOfCity(CHEF_IDS.length + 1)).toBe('giulia');
+    expect(chefOfCity(FIRST_CHEF_IDS.length + 1)).toBe('giulia');
   });
 
   it('adds a card to the pool for every new dish', () => {
@@ -66,6 +66,9 @@ describe('chef collection', () => {
     while (levelUpChef(state, 'selim'));
     expect(state.chefs.levels.selim).toBe(CHEF.cardsPerLevel.length);
     expect(state.chefs.pool).toBe(5);
+    // Selim is maxed; Emre, the second chef of Istanbul, can join now.
+    expect(chefsNeedAttention(state)).toBe(true);
+    state.chefs.levels.emre = CHEF.cardsPerLevel.length;
     expect(chefsNeedAttention(state)).toBe(false);
   });
 

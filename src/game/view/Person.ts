@@ -19,6 +19,12 @@ export interface PersonLook {
   female: boolean;
   // Neckerchief color.
   scarf?: number;
+  // Facial hair (in the hair color unless `facialColor` says otherwise) and glasses.
+  facial?: 'beard' | 'moustache';
+  facialColor?: number;
+  glasses?: 'round' | 'square';
+  // Color of a band around the toque's base (the chef on duty wears a gold one).
+  trim?: number;
   // Clothes instead of the random ones (the street musicians): shirt, sleeves (a jacket), trousers and the worn parts.
   shirt?: number;
   sleeves?: number;
@@ -182,9 +188,31 @@ const shade = (color: number, f: number): number => {
   return (r << 16) | (g << 8) | b;
 };
 
+// Arm poses for the head chef's moves (see HeadChef.ts): a spoon to the mouth, a pinch of seasoning from high up, and
+// both arms raised to hold a plate overhead.
+export type ArmPose = 'taste' | 'season' | 'raise';
+
 const FACE_TURN = 5; // px the face shifts toward the walking direction
 
 const approach = (value: number, target: number, rate: number): number => value + (target - value) * Math.min(1, rate);
+
+const HAND_REACH = 16; // how far below the elbow a hand's palm is
+
+// Where an arm goes for a pose: the shoulder rotation and the elbow bend (radians), or null to leave that arm alone.
+function armPoseTarget(pose: ArmPose, side: -1 | 1, time: number, phase: number): { angle: number; bend: number } | null {
+  if (pose === 'taste') {
+    // The right arm brings a spoon up to the mouth, a little nod of the wrist.
+    if (side !== 1) return null;
+    return { angle: 0.3, bend: 2.55 + Math.sin(time * 0.006 + phase) * 0.06 };
+  }
+  if (pose === 'season') {
+    // The right arm goes up and out and the hand rubs the pinch between the fingers.
+    if (side !== 1) return null;
+    return { angle: -2.3, bend: -0.55 + Math.sin(time * 0.02 + phase) * 0.28 };
+  }
+  // Both arms up, forearms leaning in to hold a plate over the head.
+  return { angle: -side * 2.75, bend: side * 0.7 };
+}
 
 // A painted character built from atlas parts (see characterArt.ts). The container's origin is at
 // the feet, so depth = y sorts correctly. Joints (hips, knees, shoulders, neck) are containers,
@@ -221,6 +249,7 @@ export class Person extends Phaser.GameObjects.Container {
   private readonly backOnly: Showable[] = [];
   private style = -1;
   private readonly scarf?: number;
+  private readonly trim?: number;
 
   // Motion state.
   private stride = 0; // walk cycle angle: pi per step
@@ -236,6 +265,8 @@ export class Person extends Phaser.GameObjects.Container {
   private seatBlend = 0;
   private carryBlend = 0;
   private busyBlend = 0;
+  private armPose: ArmPose | null = null;
+  private armPoseBlend = 0;
   private readonly shadowScale = 1 / ART_RES;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: PersonKind, look?: PersonLook) {
@@ -246,6 +277,7 @@ export class Person extends Phaser.GameObjects.Container {
     ensurePeopleAtlas(scene);
     const pick = <T>(list: T[]): T => Phaser.Utils.Array.GetRandom(list);
     this.scarf = look?.scarf;
+    this.trim = look?.trim;
     const skin = look?.skin ?? pick(SKIN_TONES);
     const hair = look?.hair ?? pick(HAIR_COLORS);
     const guest = kind === 'customer' || kind === 'vip' || kind === 'tourist';
@@ -312,6 +344,8 @@ export class Person extends Phaser.GameObjects.Container {
     if (hairStyle === 'ponytail') headParts.push(front(headPart('hairPonytail', hair)));
     const faceParts: Phaser.GameObjects.GameObject[] = [front(headPart('shine')), front(headPart(female ? 'faceFemale' : 'faceMale')), this.eyelids];
     faceParts.push(front(headPart(female ? 'hairTop' : 'hairShort', hair)));
+    if (look?.facial) faceParts.push(front(headPart(look.facial, look.facialColor ?? hair)));
+    if (look?.glasses) faceParts.push(front(headPart(look.glasses === 'round' ? 'roundGlasses' : 'squareGlasses')));
     for (const name of FACE_WEAR[kind] ?? []) faceParts.push(front(headPart(name)));
     this.faceGroup = scene.add.container(0, 0, faceParts);
     headParts.push(headPart('head', skin), this.faceGroup, back(headPart('hairCapBack', hair)));
@@ -360,7 +394,23 @@ export class Person extends Phaser.GameObjects.Container {
       }),
     );
     this.headWear.removeAll(true).add(look.head.map((name) => wear(name, 0, NECK_Y)));
+    if (this.trim !== undefined && look.head.some((name) => name === 'toque' || name === 'tallToque')) {
+      this.headWear.add(makePart(this.scene, 'toqueBand', this.trim, 0, NECK_Y));
+    }
     return true;
+  }
+
+  // Holds an arm pose (null: back to the usual arms). The spoon, seasoning and plate moves of the chef on duty.
+  setArmPose(pose: ArmPose | null): void {
+    this.armPose = pose;
+  }
+
+  // Puts something in a hand: it follows the forearm (the hand's end is a little below the elbow).
+  attachToHand(side: -1 | 1, item: Phaser.GameObjects.GameObject, x = 0, y = HAND_REACH): void {
+    const arm = this.arms.find((a) => a.side === side);
+    if (!arm) return;
+    (item as unknown as { setPosition(x: number, y: number): void }).setPosition(x, y);
+    arm.elbow.add(item);
   }
 
   // A guest of the restaurant (not staff).
@@ -442,6 +492,7 @@ export class Person extends Phaser.GameObjects.Container {
     this.seatBlend = approach(this.seatBlend, this.seated ? 1 : 0, dt * 12);
     this.carryBlend = approach(this.carryBlend, this.hands.length > 0 ? 1 : 0, dt * 10);
     this.busyBlend = approach(this.busyBlend, this.busy && !this.walking && !this.seated ? 1 : 0, dt * 8);
+    this.armPoseBlend = approach(this.armPoseBlend, this.armPose && !this.walking && !this.seated ? 1 : 0, dt * 9);
 
     // Left-right turns squash the body through zero width.
     const turn = dt / TURN_SECONDS * 2;
@@ -536,6 +587,15 @@ export class Person extends Phaser.GameObjects.Container {
       let bend = Phaser.Math.Linear(side * (0.1 + 0.14 * g), sideBend, sideView);
       bend = Phaser.Math.Linear(bend, stirBend, work);
       bend = Phaser.Math.Linear(bend, side * 1.15, carry);
+      // A special pose (spoon, seasoning, plate overhead) takes over the arms it uses.
+      if (this.armPose && this.armPoseBlend > 0.001) {
+        const target = armPoseTarget(this.armPose, side, time, ph);
+        if (target) {
+          const blend = this.armPoseBlend;
+          root.rotation = Phaser.Math.Linear(root.rotation, target.angle, blend);
+          bend = Phaser.Math.Linear(bend, target.bend, blend);
+        }
+      }
       elbow.rotation = bend;
       // Side view: shoulders close together, the near one a bit forward and the far one back.
       const shift = side === -1 ? ARM_SIDE_SHIFT : -ARM_SIDE_SHIFT;

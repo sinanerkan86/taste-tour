@@ -2,6 +2,7 @@ import {
   autoOrderActive,
   baseIncomePerSecond,
   classSecondsLeft,
+  pantryTimeLeft,
   schoolGraduated,
   chefOfCity,
   type ChefId,
@@ -96,7 +97,7 @@ export function planNotifications(state: EconomyState, now: number): PlannedNoti
 
   // The pantry runs dry while the player is away (not with auto-order, which refills it).
   if (state.pantry.stockSeconds > 0 && !autoOrderActive(state)) {
-    candidates.push({ kind: 'pantryEmpty', at: now + state.pantry.stockSeconds * SECOND });
+    candidates.push({ kind: 'pantryEmpty', at: now + pantryTimeLeft(state) * SECOND });
   }
 
   // A cooking class graduates while the player is away (one that already has is waiting for them).

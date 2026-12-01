@@ -1,9 +1,12 @@
 import { SCHOOL } from './config';
 import { levelCost } from './formulas';
 import { MAX_LEVELS_PER_BUY, costScale, planLevels, sectionCostScale, spend, type BuyAmount, type BuyPlan } from './actions';
-import { giveChefCards, recruitedChefs } from './chefs';
+import { chefSkillSum, giveChefCards, recruitedChefs, type ChefState } from './chefs';
 import { menuSize } from './goals';
 import type { EconomyState } from './state';
+
+// Classes never get shorter than this share of their length, however many chefs teach.
+const MIN_CLASS_SHARE = 0.25;
 
 // The cooking school (GDD 13), on the plot past the bakery: bought once (it needs the chef collection and a recruited
 // chef), then levelled like a section. A class runs on real time, also while the game is closed; the graduates wait until
@@ -39,10 +42,12 @@ export function buySchoolLevels(state: EconomyState, amount: BuyAmount): number 
   return plan.levels;
 }
 
-// Seconds a class takes: `slow` at level 1, falling linearly to `fast` at SCHOOL.fastLevel, flat after that.
-export function classSeconds(level: number): number {
+// Seconds a class takes: `slow` at level 1, falling linearly to `fast` at SCHOOL.fastLevel, flat after that. A chef
+// who teaches there shortens it (the chefs are optional so the plain length can be asked for).
+export function classSeconds(level: number, chefs?: ChefState): number {
   const grown = Math.min(1, Math.max(0, level - 1) / Math.max(1, SCHOOL.fastLevel - 1));
-  return SCHOOL.classSeconds.slow + (SCHOOL.classSeconds.fast - SCHOOL.classSeconds.slow) * grown;
+  const plain = SCHOOL.classSeconds.slow + (SCHOOL.classSeconds.fast - SCHOOL.classSeconds.slow) * grown;
+  return plain * (chefs ? Math.max(MIN_CLASS_SHARE, 1 - chefSkillSum(chefs, 'school')) : 1);
 }
 
 // Chef cards one class brings (before an ad doubles it).
@@ -52,23 +57,23 @@ export function cardsPerClass(level: number): number {
 
 // Whether a class is over and waits to be collected.
 export function schoolGraduated(state: EconomyState): boolean {
-  return state.schoolLevel > 0 && state.schoolProgress >= classSeconds(state.schoolLevel);
+  return state.schoolLevel > 0 && state.schoolProgress >= classSeconds(state.schoolLevel, state.chefs);
 }
 
 // Seconds until the class graduates (0 when it already has, also 0 while the school is closed).
 export function classSecondsLeft(state: EconomyState): number {
-  return state.schoolLevel <= 0 ? 0 : Math.max(0, classSeconds(state.schoolLevel) - state.schoolProgress);
+  return state.schoolLevel <= 0 ? 0 : Math.max(0, classSeconds(state.schoolLevel, state.chefs) - state.schoolProgress);
 }
 
 // Share of the class that has passed (0 to 1).
 export function classShare(state: EconomyState): number {
-  return state.schoolLevel <= 0 ? 0 : Math.min(1, state.schoolProgress / classSeconds(state.schoolLevel));
+  return state.schoolLevel <= 0 ? 0 : Math.min(1, state.schoolProgress / classSeconds(state.schoolLevel, state.chefs));
 }
 
 // Lets time pass: the class goes on, also offline, and stops at its full length (graduated) until it is collected.
 export function advanceSchool(state: EconomyState, seconds: number): void {
   if (state.schoolLevel <= 0) return;
-  state.schoolProgress = Math.min(classSeconds(state.schoolLevel), state.schoolProgress + Math.max(0, seconds));
+  state.schoolProgress = Math.min(classSeconds(state.schoolLevel, state.chefs), state.schoolProgress + Math.max(0, seconds));
 }
 
 // Collects a graduated class: the cards go to the chef pool and the next class starts. Returns the cards given (0 if

@@ -16,6 +16,7 @@ import {
   SAVINGS,
   SAVINGS_IDS,
   expenseShares,
+  pantryTimeLeft,
   savingsCost,
   savingsMaxTier,
   shareAtTier,
@@ -1503,7 +1504,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const detail = auto
       ? t('pantry.auto', { bonus })
       : stocked
-        ? t('pantry.stocked', { time: tDurationShort(Math.ceil(state.pantry.stockSeconds)), bonus })
+        ? t('pantry.stocked', { time: tDurationShort(Math.ceil(pantryTimeLeft(state))), bonus })
         : t('pantry.empty');
     this.pantryRow.render({
       title: t('row.pantry'),

@@ -4,6 +4,7 @@ import { SectionLooks } from './sectionLooks';
 import { DayLight } from './DayLight';
 import { Dirt, type Crew } from './Dirt';
 import type { DirtRole, DirtSpotDef } from './dirtArt';
+import { audio } from '../audio';
 import { DISH_COLORS } from '../colors';
 import { FONT, PALETTE, toCss } from '../config';
 import { ROOM_FX_DEPTH, sparkle } from '../fx';
@@ -28,6 +29,7 @@ import {
   PANTRY_DROP,
   PANTRY_SHELF,
   PANTRY_VAN_X,
+  FARM_GATE_X,
   DOOR_X,
   FRONT,
   KITCHEN,
@@ -58,6 +60,10 @@ import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
 import { Bakery } from './Bakery';
+import { School } from './School';
+import { addSchoolSquare } from './schoolArt';
+import { FARMHAND_LOOK, Farm } from './Farm';
+import { CART_ART, addFarmFrontage, cartTexture } from './farmArt';
 import { Cafe } from './Cafe';
 import { Busker } from './Busker';
 import { Rain } from './Rain';
@@ -139,6 +145,14 @@ export interface ViewState {
   hubLevel: number;
   cafeLevel: number;
   bakeryLevel: number;
+  // The urban farm's level, and whether the pantry is good enough for it (the invitation shows).
+  farmLevel: number;
+  farmUnlocked: boolean;
+  // The cooking school: its level, how much of the class has passed, whether it has graduated, and whether a chef is recruited (the invitation shows).
+  schoolLevel: number;
+  schoolShare: number;
+  schoolGraduated: boolean;
+  schoolUnlocked: boolean;
   // The pantry shelf: shown once the pantry is open, its crates follow the stock share (0 to 1).
   pantry: { open: boolean; share: number };
   terrace: {
@@ -352,6 +366,10 @@ export class RestaurantView {
   readonly cafe: Cafe;
   // The bakery partnership next to the cafe.
   readonly bakery: Bakery;
+  // The cooking school past the bakery: students, a clock, and a graduation bubble.
+  readonly school: School;
+  // The urban farm past the courier hub: crops, a farmer and a farmhand who brings crates to the pantry.
+  readonly farm: Farm;
   // The street-food vendor on the pavement (visual life only).
   readonly vendor: StreetVendor;
   // The street musician event's busker (idle until the event starts).
@@ -395,6 +413,10 @@ export class RestaurantView {
     this.hub = new CourierHub(scene, theme, theme.street, this.streetLife, restaurantName);
     this.cafe = new Cafe(scene, theme, theme.street);
     this.bakery = new Bakery(scene, { handOver: () => this.cafe.restock() });
+    addFarmFrontage(scene, theme.street);
+    addSchoolSquare(scene, theme.street);
+    this.school = new School(scene, theme.street);
+    this.farm = new Farm(scene, { deliver: () => this.runFarmDelivery() }, theme.street);
     this.bakery.setBikeHider((visible) => this.surroundings.setBakeryBike(visible));
     this.streetLife.walkerStops.push({
       chance: () => this.cafe.stopChance,
@@ -456,6 +478,9 @@ export class RestaurantView {
     this.bakery.sync(state.bakeryLevel, state.cafeLevel, wasStarted);
     this.cafe.setPartner(state.bakeryLevel > 0);
     this.bakery.update(delta / 1000);
+    this.farm.sync(state.farmLevel, state.farmUnlocked, wasStarted);
+    this.school.sync(state.schoolLevel, state.schoolShare, state.schoolGraduated, state.schoolUnlocked, wasStarted);
+    this.farm.update(delta / 1000, state.pantry.open && state.pantry.share > 0);
     this.busStop.sync(state.busStopLevel, wasStarted);
     this.syncPantry(state.pantry);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
@@ -501,6 +526,8 @@ export class RestaurantView {
     // The sidewalk cafe keeps the restaurant's hours: shutter down at night, chairs stacked.
     this.cafe.setOpenHours(label === null, true);
     this.bakery.setOpenHours(label === null);
+    this.farm.setOpenHours(label === null);
+    this.school.setOpenHours(label === null);
     if (label === null) {
       if (!this.closedSign) return;
       const sign = this.closedSign;
@@ -606,6 +633,8 @@ export class RestaurantView {
     this.hub.setLamps(this.lamps, time);
     this.cafe.setLamps(this.lamps, time);
     this.bakery.setLight(this.lamps, this.morning, time);
+    this.farm.setLamps(this.lamps, time);
+    this.school.setLamps(this.lamps, time);
     this.vendor.setLamps(this.lamps, time);
     this.lot.setLamps(this.lamps, time);
   }
@@ -691,6 +720,61 @@ export class RestaurantView {
     } finally {
       this.scene.events.off(Phaser.Scenes.Events.UPDATE, follow);
       crate.destroy();
+      this.removePerson(worker);
+    }
+  }
+
+  // The farmhand pushes a cart of crates from the farm along the pavement to the restaurant, leaves the cart by the
+  // door, carries a crate to the pantry shelf, walks back out and pushes the cart home. The pantry's stock follows its
+  // own rules (see core/economy/pantry.ts): this is the farm's visible share of the work.
+  private async runFarmDelivery(): Promise<void> {
+    const { scene } = this;
+    const lane = WALK_LANES[1];
+    const worker = this.addPerson(new Person(scene, FARM_GATE_X, STREET.pavementTop - 18, 'courier', FARMHAND_LOOK));
+    const cart = scene.add.image(0, 0, cartTexture(scene)).setOrigin(CART_ART.ox / CART_ART.w, CART_ART.oy / CART_ART.h);
+    let pushing = true;
+    let dir: 1 | -1 = -1;
+    let lastX = worker.x;
+    const follow = () => {
+      if (!pushing) return;
+      if (Math.abs(worker.x - lastX) > 0.4) dir = worker.x > lastX ? 1 : -1;
+      lastX = worker.x;
+      const s = worker.scaleX;
+      cart.setScale(s / ART_RES).setFlipX(dir < 0).setPosition(worker.x + dir * 20 * s, worker.y - 6 * s).setDepth(worker.depth + 0.1);
+    };
+    scene.events.on(Phaser.Scenes.Events.UPDATE, follow);
+    follow();
+    const crate = scene.add.image(0, 0, carriedCrateTexture(scene)).setScale(1 / ART_RES).setVisible(false);
+    const carry = () => crate.setPosition(worker.x, worker.y - 44).setDepth(worker.depth + 1);
+    try {
+      // Out of the gate, along the pavement to the door.
+      await worker.walkTo({ x: FARM_GATE_X, y: lane }, 150);
+      await worker.walkTo({ x: DOOR_X + 150, y: lane }, 150);
+      // The cart stays by the door; a crate goes in.
+      pushing = false;
+      cart.setDepth(lane + 2).setPosition(DOOR_X + 150 + 22, lane - 6);
+      scene.events.on(Phaser.Scenes.Events.UPDATE, carry);
+      crate.setVisible(true);
+      carry();
+      await this.walkIn(worker, 150);
+      await worker.walkTo(PANTRY_DROP, 150);
+      crate.setVisible(false);
+      sparkle(scene, PANTRY_SHELF.x, PANTRY_SHELF.y - 50, 0xb8f08a, ROOM_FX_DEPTH);
+      audio.play('coin', 0.5);
+      await this.delay(450);
+      await worker.walkTo(DOOR_IN, 150);
+      await worker.walkTo(DOOR, 150);
+      await worker.walkTo(DOOR_OUT, 150);
+      await worker.walkTo({ x: DOOR_X + 150, y: lane }, 150);
+      // Back to the cart and home.
+      pushing = true;
+      await worker.walkTo({ x: FARM_GATE_X, y: lane }, 150);
+      await worker.walkTo({ x: FARM_GATE_X, y: STREET.pavementTop - 18 }, 150);
+    } finally {
+      scene.events.off(Phaser.Scenes.Events.UPDATE, follow);
+      scene.events.off(Phaser.Scenes.Events.UPDATE, carry);
+      crate.destroy();
+      cart.destroy();
       this.removePerson(worker);
     }
   }

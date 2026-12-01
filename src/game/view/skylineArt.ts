@@ -1,4 +1,5 @@
 import { type Ctx, css, ellipse, hGradient, radial, rgba, seeded, shade, vGradient } from './paint';
+import { WORLD } from './layout';
 import type { CityTheme } from './themes';
 
 // The panorama behind and beside the building, painted like a hand-crafted illustration: layers of
@@ -7,7 +8,7 @@ import type { CityTheme } from './themes';
 // in strips by lot (`paintPanorama`) and, for the lit windows, as soft glows (`paintWindowGlow`).
 // Coordinates are world coordinates.
 
-export const PANORAMA = { x0: -1100, x1: 2200, top: -480, bottom: 272 } as const;
+export const PANORAMA = { x0: WORLD.left - 380, x1: WORLD.right + 400, top: -480, bottom: 272 } as const;
 // The terrace's landmark stands here on the horizon; the rows behind it stay low so it is the hero.
 const CLEARING = { left: 470, right: 810 } as const;
 

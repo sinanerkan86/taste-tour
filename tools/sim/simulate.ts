@@ -41,6 +41,15 @@ import {
   dayAverageBonusPerSecond,
   bakeryCost,
   canOpenBakery,
+  canOpenFarm,
+  advanceSchool,
+  canOpenSchool,
+  chefOfCity,
+  collectClass,
+  schoolCost,
+  schoolBuyPlan,
+  farmCost,
+  farmFreshBonus,
   cafeAverageFactor,
   cafeMorningFactor,
   busFlow,
@@ -173,6 +182,12 @@ export interface CycleResult {
   finalCafeLevel: number;
   bakeryOpened: number | null;
   finalBakeryLevel: number;
+  farmOpened: number | null;
+  finalFarmLevel: number;
+  // The cooking school: when it opened, its level, and the chef cards its classes gave while the bot played.
+  schoolOpened: number | null;
+  finalSchoolLevel: number;
+  schoolCards: number;
   cafeShare: number;
   finalWings: number;
   cateringShare: number;
@@ -235,6 +250,7 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
   if (state.bakeryLevel > 0 || canOpenBakery(state)) options.push({ label: 'bakery', targets: ['bakery'], cost: bakeryCost(state), apply: (s) => s.bakeryLevel++ });
+  if (state.farmLevel > 0 || canOpenFarm(state)) options.push({ label: 'farm', targets: ['farm'], cost: farmCost(state), apply: (s) => s.farmLevel++ });
   options.push({ label: 'cafe', targets: ['cafe'], cost: cafeCost(state), apply: (s) => s.cafeLevel++ });
   const wing = nextWing(state);
   if (wing && canBuyWing(state, wing)) options.push({ label: 'wing', targets: ['wing'], cost: wingCost(state, wing), apply: (s) => s.wings++ });
@@ -299,7 +315,8 @@ function clone(state: EconomyState): EconomyState {
 export function pantrySimMultiplier(state: EconomyState): number {
   if (!pantryUnlocked(state)) return 1;
   const share = state.pantry.supplier >= PANTRY.autoOrderTier ? 1 : Math.min(1, pantryCapacity(state) / PANTRY.simAwaySeconds);
-  const net = PANTRY.freshBonus * (1 - PANTRY.restockCostFraction * (1 - supplierOf(state).discount));
+  // The farm's produce is pure gain: restocking is priced on the plain bonus.
+  const net = PANTRY.freshBonus * (1 - PANTRY.restockCostFraction * (1 - supplierOf(state).discount)) + farmFreshBonus(state);
   return 1 + share * net;
 }
 
@@ -366,6 +383,11 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       finalCafeLevel: 0,
       bakeryOpened: null,
       finalBakeryLevel: 0,
+      farmOpened: null,
+      finalFarmLevel: 0,
+      schoolOpened: null,
+      finalSchoolLevel: 0,
+      schoolCards: 0,
       cafeShare: 0,
       finalWings: 0,
       cateringShare: 0,
@@ -394,9 +416,31 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     return Math.min(...state.lab.slots.map((slot) => slot.remaining)) / options.labTimeFactor;
   }
 
+  // The school's value is cards, not income, so it is not part of the payback race: the bot recruits the city's chef with its
+  // first cards (only for the requirement: the chef's income skill is not counted, so city times stay comparable), opens the
+  // school once it costs a small share of its money, levels it the same way and collects every class.
+  function tendSchool(): void {
+    const chef = chefOfCity(state.city);
+    const had = state.chefs.levels[chef];
+    state.chefs.levels[chef] = Math.max(1, had);
+    const open = state.schoolLevel > 0 || canOpenSchool(state);
+    state.chefs.levels[chef] = had;
+    const cost = state.schoolLevel === 0 ? schoolCost(state) : schoolBuyPlan(state, 1).cost;
+    if (open && state.money >= cost * 25) {
+      state.money -= cost;
+      if (state.schoolLevel === 0) cycle.schoolOpened = time - cycle.startTime;
+      state.schoolLevel++;
+    }
+  }
+
   function advance(seconds: number): void {
     const inc = income(state);
     earn(state, inc * seconds);
+    // Classes run while the bot plays (offline time is not simulated); graduates are collected at once.
+    if (state.schoolLevel > 0) {
+      advanceSchool(state, seconds);
+      cycle.schoolCards += collectClass(state);
+    }
     if (options.labTimeFactor > 0) passTime(state, seconds * options.labTimeFactor);
     cycle.bottleneckSeconds[throughput(state).bottleneck] += seconds;
     if (state.deliveryLevel > 0 && deliveryFlow(state).limitedBy === 'kitchen') cycle.deliveryKitchenSeconds += seconds;
@@ -428,6 +472,8 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.finalHubLevel = state.hubLevel;
     cycle.finalCafeLevel = state.cafeLevel;
     cycle.finalBakeryLevel = state.bakeryLevel;
+    cycle.finalFarmLevel = state.farmLevel;
+    cycle.finalSchoolLevel = state.schoolLevel;
     cycle.finalWings = state.wings;
     cycle.cafeShare = (cafeIncomePerSecond(state) * cafeAverageFactor(cafeMorningFactor(state)) + baristaIncomePerSecond(state)) / Math.max(income(state), 1e-300);
     cycle.cateringShare = cateringIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
@@ -442,6 +488,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
   sample();
   while (time < options.maxSeconds) {
     tendLab();
+    tendSchool();
     const inc = income(state);
     const elapsed = time - cycle.startTime;
 
@@ -513,6 +560,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (best.label === 'supplier' && cycle.supplierBought === null) cycle.supplierBought = time - cycle.startTime;
     if (best.label === 'supplier') cycle.supplierTimes.push(time - cycle.startTime);
     if (best.label === 'hub' && state.hubLevel === 0) cycle.hubOpened = time - cycle.startTime;
+    if (best.label === 'farm' && state.farmLevel === 0) cycle.farmOpened = time - cycle.startTime;
     if (best.label === 'bakery' && state.bakeryLevel === 0) cycle.bakeryOpened = time - cycle.startTime;
     if (best.label === 'cafe' && state.cafeLevel === 0) cycle.cafeOpened = time - cycle.startTime;
     if (best.label === 'bus' && state.busStopLevel === 0) cycle.busOpened = time - cycle.startTime;

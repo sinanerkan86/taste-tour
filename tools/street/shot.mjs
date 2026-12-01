@@ -3,6 +3,8 @@
 //
 //   node tools/street/shot.mjs <out.png> [query] [x,y,zoom] [waitMs] [setup code]
 //
+// The first-launch naming dialog is skipped unless the query has name. Day phases for day= are morning, lunch,
+// afternoon, dinner and closed (closed is the night). Run one shot at a time: parallel runs share the Edge debugging port.
 // query is appended to the game URL (e.g. "city=3&money=1e9"); x,y,zoom points the room camera
 // at a world position (zoom 0 shows the whole world as far as the camera allows).
 import { writeFileSync } from 'node:fs';
@@ -20,6 +22,8 @@ try {
   // No first-time hint over the picture; then optional code to set the scene up (e.g. raise
   // section levels).
   await edge.run(`window.scene.seenHints.push('bottleneck')`);
+  // The first-launch naming dialog would cover the picture: skip it unless the query asks for it (name=1).
+  if (!/(^|&)name/.test(query)) await edge.run(`(() => { const s = window.scene; s.restaurantName = 'Taste Tour'; s.namePending = false; s.openNameDialog = () => {}; s.children.list.filter((o) => o.constructor.name === 'NameModal').forEach((o) => o.destroy()); document.querySelectorAll('input').forEach((i) => i.remove()); })()`);
   if (before) await edge.run(before);
   await sleep(Number(waitMs));
   if (view) {

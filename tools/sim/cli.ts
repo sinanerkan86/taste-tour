@@ -199,6 +199,26 @@ console.table(
   })),
 );
 
+console.log('Urban farm');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    opened: c.farmOpened === null ? '-' : formatDuration(c.farmOpened),
+    level: c.finalFarmLevel,
+    'farm upgrades (%)': Math.round(((c.purchasesByTarget.farm ?? 0) / Math.max(c.purchases, 1)) * 100),
+  })),
+);
+
+console.log('Cooking school (value is chef cards; classes while the bot plays only)');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    opened: c.schoolOpened === null ? '-' : formatDuration(c.schoolOpened),
+    level: c.finalSchoolLevel,
+    'chef cards': c.schoolCards,
+  })),
+);
+
 console.log('Final levels');
 console.table(
   result.cycles.map((c) =>

@@ -21,8 +21,8 @@ import { ART_RES, addArt } from './paint';
 import { Person, type PersonLook } from './Person';
 import { FACE_BOTTOM, HOUSE_TOP, SHOP_TOP } from './plotArt';
 
-// The bakery partnership (GDD 13). The bakery stands one plot out beyond the sidewalk cafe, partly past the world's
-// left edge, so its door is the part the player sees. Before the partnership it is the quiet neighbour it always was
+// The bakery partnership (GDD 13). The bakery stands one plot out beyond the sidewalk cafe (the cooking school is the
+// next plot, at the world's left end). Before the partnership it is the quiet neighbour it always was
 // (the surroundings paint it); once the cafe is big enough a "PARTNER?" board hangs over its door. After the
 // partnership: a sign with the restaurant's globe-chef emblem, a baker in the doorway kneading in front of a warm
 // oven glow (morning and night), and a bread tricycle where the bike stood. While the doors are open a baker's

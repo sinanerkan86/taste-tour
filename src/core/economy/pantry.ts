@@ -1,4 +1,4 @@
-import { PANTRY, type SupplierTier } from './config';
+import { FARM, PANTRY, type SupplierTier } from './config';
 import { costScale, spend } from './actions';
 import { baseIncomePerSecond, type EconomyState } from './state';
 
@@ -50,22 +50,29 @@ export function autoOrderActive(state: { pantry: PantryState }): boolean {
   return canAutoOrder(state) && state.pantry.autoOrder;
 }
 
-// The fresh bonus a stocked pantry gives, minus (with auto-order) what the continuous restocking costs.
-export function freshBonus(state: { pantry: PantryState }): number {
-  if (!autoOrderActive(state)) return PANTRY.freshBonus;
-  return PANTRY.freshBonus * (1 - PANTRY.restockCostFraction * (1 - supplierOf(state).discount));
+// What the urban farm adds to the fresh bonus (0 without a farm).
+export function farmFreshBonus(state: { farmLevel: number }): number {
+  return Math.min(FARM.maxBonus, FARM.bonusPerLevel * Math.max(0, state.farmLevel));
+}
+
+// The fresh bonus a stocked pantry gives (the farm's produce included), minus (with auto-order) what the
+// continuous restocking costs. Restocking is priced on the plain bonus, so the farm's share is pure gain.
+export function freshBonus(state: { pantry: PantryState; farmLevel: number }): number {
+  const bonus = PANTRY.freshBonus + farmFreshBonus(state);
+  if (!autoOrderActive(state)) return bonus;
+  return bonus - PANTRY.freshBonus * PANTRY.restockCostFraction * (1 - supplierOf(state).discount);
 }
 
 // How much of the next `seconds` the fresh bonus covers, and the bonus. With auto-order the pantry
 // refills the moment it runs out, so the bonus covers all of it (and `freshBonus` already has the
 // restocking cost taken off, so the money never goes down).
-export function freshCoverage(state: { pantry: PantryState }, seconds: number): { seconds: number; bonus: number } {
+export function freshCoverage(state: { pantry: PantryState; farmLevel: number }, seconds: number): { seconds: number; bonus: number } {
   const s = Math.max(seconds, 0);
   return { seconds: autoOrderActive(state) ? s : Math.min(s, Math.max(0, state.pantry.stockSeconds)), bonus: freshBonus(state) };
 }
 
 // The income multiplier right now.
-export function freshMultiplier(state: { pantry: PantryState }): number {
+export function freshMultiplier(state: { pantry: PantryState; farmLevel: number }): number {
   return state.pantry.stockSeconds > 0 || autoOrderActive(state) ? 1 + freshBonus(state) : 1;
 }
 

@@ -199,6 +199,41 @@ export const BAKERY = {
   deliveryGapSeconds: { slow: 90, fast: 60 },
 };
 
+// Urban farm: a greenhouse farm on the plot past the courier hub becomes a partner that grows fresh produce for
+// the pantry (GDD 13). It needs the pantry's second supplier tier; each level adds to the pantry's fresh bonus
+// (up to a cap) while the pantry is stocked. A farmhand carries crates to the restaurant (scene only).
+export const FARM = {
+  // The pantry's supplier tier needed to open the farm (index into PANTRY.suppliers).
+  minSupplierTier: 1,
+  // Cost to open the farm (in the city's cost scale), then the level curve.
+  unlockCost: 5e8,
+  baseCost: 3e5,
+  costGrowth: 1.22,
+  // Added to PANTRY.freshBonus per level, up to maxBonus (full at level 40): 20% -> 40% while stocked.
+  bonusPerLevel: 0.005,
+  maxBonus: 0.2,
+  // Deliveries in the scene: seconds between the farmhand's crates while the doors are open (shorter with more levels).
+  deliveryGapSeconds: { slow: 100, fast: 60 },
+};
+
+// Cooking school: the plot past the bakery becomes a school that trains chefs (GDD 13). It needs the chef collection and a
+// recruited chef. A class runs on real time (also offline) and waits to be collected as chef cards; the school pays in cards,
+// not income. Levels shorten the class and, from bonusCardLevel, add a card.
+export const SCHOOL = {
+  minChefsRecruited: 1,
+  // Cost to open the school (in the city's cost scale), then the level curve.
+  unlockCost: 2e9,
+  baseCost: 8e5,
+  costGrowth: 1.22,
+  // Class length in seconds: slow at level 1, falling linearly to fast at fastLevel, flat after.
+  classSeconds: { slow: 2 * 3600, fast: 45 * 60 },
+  fastLevel: 40,
+  // Chef cards per class, and the extra ones from bonusCardLevel on.
+  cardsPerClass: 1,
+  bonusCardLevel: 25,
+  bonusCards: 1,
+};
+
 // Roof terrace: open-air tables above the dining room. Its seats add to the dining room's seating
 // rate (not a seventh section: the slowest-link rule is unchanged) and guests who came for the view
 // spend more, so it widens the seating and raises the average bill (GDD 5).

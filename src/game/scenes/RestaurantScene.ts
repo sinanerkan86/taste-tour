@@ -100,7 +100,19 @@ import {
   COURIER_HUB,
   buyHubLevels,
   BAKERY,
+  CHEF_IDS,
+  FARM,
+
+  buySchoolLevels,
+  canOpenSchool,
+  cardsPerClass,
+  classSeconds,
+  classShare,
+  collectClass,
+  schoolGraduated,
   buyBakeryLevels,
+  buyFarmLevels,
+  canOpenFarm,
   buyCafeLevels,
   buyWing,
   baristaPayout,
@@ -155,6 +167,7 @@ import { PantryModal } from '../ui/PantryModal';
 import { ShopModal } from '../ui/ShopModal';
 import { SavingsModal } from '../ui/SavingsModal';
 import { BaristaModal } from '../ui/BaristaModal';
+import { SchoolModal } from '../ui/SchoolModal';
 import { CateringModal } from '../ui/CateringModal';
 import { ParkingModal } from '../ui/ParkingModal';
 import { EdgeCues } from '../ui/EdgeCues';
@@ -180,7 +193,7 @@ import { DayStrip } from '../ui/DayStrip';
 import { TapCue } from '../ui/TapCue';
 import { PANEL_STRIP, UpgradePanel } from '../ui/UpgradePanel';
 import { WelcomeBackModal } from '../ui/WelcomeBackModal';
-import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, BAKERY_ANCHOR, CAFE_ANCHOR, DELIVERY_SIGN, HUB_ANCHOR, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
+import { BUS_STOP_ANCHOR, BUS_STOP_SPOT, BAKERY_ANCHOR, CAFE_ANCHOR, FARM_ANCHOR, SCHOOL_ANCHOR, DELIVERY_SIGN, HUB_ANCHOR, PARKING_ANCHOR, ROOM, SECTION_ANCHORS, SPOT_ANCHORS, TERRACE_ANCHOR, WORLD, spotAt, type Point } from '../view/layout';
 import { SpotMarkers } from '../view/SpotMarkers';
 import { RestaurantView } from '../view/RestaurantView';
 import { Decor } from '../view/decor';
@@ -322,6 +335,8 @@ export class RestaurantScene extends Phaser.Scene {
   // where the edge pointer sends the player.
   private barista: BaristaState = newBarista();
   private baristaModal: BaristaModal | null = null;
+  // The cooking school's graduation dialog.
+  private schoolModal: SchoolModal | null = null;
   private parkingModal: ParkingModal | null = null;
   private edgeAnchor: Point = HUB_ANCHOR;
   private edgeCues!: EdgeCues;
@@ -422,6 +437,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.cateringModal = null;
     this.barista = newBarista();
     this.baristaModal = null;
+    this.schoolModal = null;
     this.parkingModal = null;
     this.daySince = Infinity;
     // Dev-only shortcuts for testing: /?money=1e6, /?city=2 (look and prices of another city), /?vip=1 (VIP right away),
@@ -430,7 +446,7 @@ export class RestaurantScene extends Phaser.Scene {
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
     // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
     // /?hub=10 (a courier hub of that level, with delivery opened), /?catering=1 (a catering order in a few seconds),
-    // /?cafe=10 (a sidewalk cafe of that level), /?bakery=10 (a bakery partnership of that level; opens a cafe of level 10), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
+    // /?cafe=10 (a sidewalk cafe of that level), /?bakery=10 (a bakery partnership of that level; opens a cafe of level 10), /?farm=10 (an urban farm of that level; opens the pantry and its second supplier), /?school=10 (a cooking school of that level; recruits a chef), /?graduate=1 (the current class graduates in a few seconds), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
     if (import.meta.env.DEV) {
       const params = new URLSearchParams(location.search);
       const money = Number(params.get('money'));
@@ -475,6 +491,23 @@ export class RestaurantScene extends Phaser.Scene {
         this.economy.pantry.starterUsed = true;
         this.economy.pantry.stockSeconds = Math.min(Math.max(0, Number(params.get('pantry')) || 0), PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds);
       }
+      const farm = Number(params.get('farm'));
+      if (Number.isInteger(farm) && farm > 0) {
+        this.economy.dishLevels[PANTRY.unlockDish] = Math.max(1, this.economy.dishLevels[PANTRY.unlockDish]);
+        this.economy.pantry.supplier = Math.max(this.economy.pantry.supplier, FARM.minSupplierTier);
+        this.economy.farmLevel = farm;
+        if (!params.has('pantry')) {
+          this.economy.pantry.starterUsed = true;
+          this.economy.pantry.stockSeconds = PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds;
+        }
+      }
+      const school = Number(params.get('school'));
+      if (Number.isInteger(school) && school > 0) {
+        this.economy.chefs.levels[CHEF_IDS[0]] = Math.max(1, this.economy.chefs.levels[CHEF_IDS[0]]);
+        this.economy.schoolLevel = school;
+        this.economy.schoolProgress = 0;
+      }
+      if (params.has('graduate') && this.economy.schoolLevel > 0) this.economy.schoolProgress = Math.max(0, classSeconds(this.economy.schoolLevel) - 4);
       const daylen = Number(params.get('daylen'));
       if (daylen > 0) setDayLength(daylen);
       const day = params.get('day') as DayPhaseId | null;
@@ -525,8 +558,11 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.openParking(),
       () => this.buyBusStop(),
       () => this.buyHub(),
+      () => this.buyFarm(),
       () => this.buyCafe(),
       () => this.buyBakery(),
+      () => this.buySchool(),
+      () => this.offerSchool(),
       () => this.buyTerrace(),
       () => this.buyRoofBar(),
       () => this.openSavings(),
@@ -2007,6 +2043,12 @@ export class RestaurantScene extends Phaser.Scene {
         hubLevel: this.economy.hubLevel,
         cafeLevel: this.economy.cafeLevel,
         bakeryLevel: this.economy.bakeryLevel,
+        farmLevel: this.economy.farmLevel,
+        farmUnlocked: canOpenFarm(this.economy),
+        schoolLevel: this.economy.schoolLevel,
+        schoolShare: classShare(this.economy),
+        schoolGraduated: schoolGraduated(this.economy),
+        schoolUnlocked: canOpenSchool(this.economy),
         pantry: { open: pantryUnlocked(this.economy), share: autoOrderActive(this.economy) ? 1 : pantryShare(this.economy) },
         terrace: { level: this.economy.terraceLevel, rate: terraceRate(this.economy), roofBar: this.economy.roofBar },
       },
@@ -2059,6 +2101,15 @@ export class RestaurantScene extends Phaser.Scene {
       this.offerBarista();
       return;
     }
+    // A graduated class waits over the cooking school: tapping the school opens the graduation dialog.
+    if (this.view.school.hasGraduates && this.view.school.covers(at)) {
+      sparkle(this, at.x, at.y, PALETTE.saffron, ROOM_FX_DEPTH);
+      this.offerSchool();
+      return;
+    }
+    if (this.view.school.isOpen && this.view.school.covers(at)) this.view.school.poke();
+    // The urban farm: the farmer hops with a basket bubble.
+    if (this.view.farm.isOpen && this.view.farm.covers(at)) this.view.farm.poke();
     // The partner bakery: the baker hops with a puff of flour (the panel row opens below as for any spot).
     if (this.view.bakery.isOpen && this.view.bakery.covers(at)) this.view.bakery.poke();
     // The street vendor: a wave and a snack, nothing more.
@@ -2195,6 +2246,67 @@ export class RestaurantScene extends Phaser.Scene {
       if (milestonesReached(this.economy.cafeLevel) > milestonesReached(level)) {
         this.note(t('banner.milestone', { name: t('row.cafe'), bonus: MILESTONE_BONUS.section }));
       }
+    }
+    this.refreshUi();
+  }
+
+  // Opening the cooking school is celebrated and the room scrolls to it; the first class has begun.
+  private buySchool(): void {
+    const level = this.economy.schoolLevel;
+    const bought = buySchoolLevels(this.economy, this.panel.buyAmount);
+    if (bought === 0) return;
+    void this.saveGame();
+    this.panel.pulseSchool();
+    if (level === 0) {
+      this.celebrate(t('banner.schoolOpen'), PALETTE.success);
+      this.room.panTo(SCHOOL_ANCHOR);
+    } else {
+      this.track('upgrades', bought);
+      this.celebratePurchase();
+    }
+    this.refreshUi();
+  }
+
+  // A class has graduated: the dialog shows the chef cards it brings, to collect plainly or doubled after an ad.
+  private offerSchool(): void {
+    if (!schoolGraduated(this.economy) || this.schoolModal) return;
+    const modal = new SchoolModal(this, cardsPerClass(this.economy.schoolLevel), UI_DEPTH + 100, (doubled) => {
+      this.schoolModal = null;
+      if (doubled && !adPolicy.removed) void this.watchAd('schoolDouble', () => this.collectSchool(true));
+      else this.collectSchool(doubled);
+    });
+    this.schoolModal = modal;
+    modal.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.schoolModal === modal) this.schoolModal = null;
+    });
+  }
+
+  // The graduates' chef cards go to the pool and the next class starts.
+  private collectSchool(doubled: boolean): void {
+    const cards = collectClass(this.economy, doubled);
+    if (cards <= 0) return;
+    audio.play('coin');
+    const at = this.view.school.bubblePoint;
+    confetti(this, at.x, at.y + 160, ROOM_FX_DEPTH);
+    floatingText(this, at.x, at.y + 40, `+${cards}`, PALETTE.saffron, 64, ROOM_FX_DEPTH);
+    this.note(t('school.collected', { cards }));
+    void this.saveGame();
+    this.refreshUi();
+  }
+
+  // Opening the urban farm is celebrated and the room scrolls to it; the first crate goes out soon.
+  private buyFarm(): void {
+    const level = this.economy.farmLevel;
+    const bought = buyFarmLevels(this.economy, this.panel.buyAmount);
+    if (bought === 0) return;
+    void this.saveGame();
+    this.panel.pulseFarm();
+    if (level === 0) {
+      this.celebrate(t('banner.farmOpen'), PALETTE.success);
+      this.room.panTo(FARM_ANCHOR);
+    } else {
+      this.track('upgrades', bought);
+      this.celebratePurchase();
     }
     this.refreshUi();
   }

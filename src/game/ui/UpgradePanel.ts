@@ -23,6 +23,15 @@ import {
   type SavingsId,
   BAKERY,
   CAFE,
+  FARM,
+  canOpenSchool,
+  cardsPerClass,
+  classSecondsLeft,
+  schoolBuyPlan,
+  schoolGraduated,
+  canOpenFarm,
+  farmBuyPlan,
+  farmFreshBonus,
   bakeryBillMultiplier,
   bakeryBuyPlan,
   canOpenBakery,
@@ -80,8 +89,8 @@ import { researchEffect, researchName } from './progressText';
 import { FONT, GAME_WIDTH, LAYOUT, PALETTE, toCss } from '../config';
 import { adIcon } from '../ads/AdService';
 import { DISH_COLORS, SECTION_COLORS } from '../colors';
-import { BUTTON_STYLES, Button } from './Button';
-import { bakeryIcon, busStopIcon, cafeIcon, hubIcon, savingsIcon, pantryIcon, deliveryIcon, dishIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, terraceIcon } from './icons';
+import { BUTTON_STYLES, Button, TAP_SLOP } from './Button';
+import { bakeryIcon, busStopIcon, cafeIcon, farmIcon, schoolIcon, hubIcon, savingsIcon, pantryIcon, deliveryIcon, dishIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, terraceIcon } from './icons';
 import { ART_RES, paintTexture, roundRect, vGradient } from '../view/paint';
 import { card, outlined } from './style';
 import { saveSettings, settings } from '../settings';
@@ -101,11 +110,16 @@ export type Tab = 'restaurant' | 'menu' | 'lab' | 'expand';
 export type LockableTab = 'lab' | 'expand';
 const TABS: Tab[] = ['restaurant', 'menu', 'lab', 'expand'];
 // A part of the restaurant the player tapped in the scene: its upgrade rows open in the drawer.
-export type Spot = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery';
+export type Spot = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery' | 'farm' | 'school';
 type Mode = { kind: 'closed' } | { kind: 'tab'; tab: Tab } | { kind: 'spot'; spot: Spot };
 // What the drawer shows when closed: the tab strip.
 export const PANEL_STRIP = 20 + TAB_HEIGHT + 24;
 const SLIDE_MS = 260;
+// The list of rows scrolls when it does not fit: it shows the band between the tab strip and the panel's bottom.
+const LIST_TOP = 20 + TAB_HEIGHT + 8;
+const LIST_BOTTOM = LAYOUT.panelHeight - 20;
+const SCROLL_FRICTION = 5;
+const SCROLL_STOP_SPEED = 10;
 
 const ROW_CARDS = {
   normal: { top: 0xffffff, bottom: 0xfff0d6, border: 0xe6c49a, radius: 24 },
@@ -205,7 +219,7 @@ export class UpgradeRow extends Phaser.GameObjects.Container {
     const width = GAME_WIDTH - MARGIN * 2;
     this.bg = scene.add.image(GAME_WIDTH / 2, 0, '__DEFAULT').setScale(1 / ART_RES);
     // Tapping the row itself (not its buttons) can open something, like the pantry's dialog.
-    if (onTap) this.bg.setInteractive({ useHandCursor: true }).on('pointerup', onTap);
+    if (onTap) this.bg.setInteractive({ useHandCursor: true }).on('pointerup', (pointer: Phaser.Input.Pointer) => pointer.getDistance() < TAP_SLOP && onTap());
     this.icon = scene.add.image(MARGIN + 56, 0, '__DEFAULT').setScale(1 / ART_RES);
     this.lock = scene.add.image(MARGIN + 80, 22, lockIcon(scene)).setScale(1 / ART_RES).setVisible(false);
     this.title = scene.add
@@ -247,6 +261,12 @@ export class UpgradeRow extends Phaser.GameObjects.Container {
       this.add(this.help);
     }
     scene.add.existing(this);
+  }
+
+  // In a scrolling list the buttons fire on release (a drag scrolls instead of buying).
+  setScrolling(on: boolean): void {
+    this.button.releaseOnly = on;
+    if (this.help) this.help.releaseOnly = on;
   }
 
   render(view: RowView): void {
@@ -422,6 +442,10 @@ class LabRow extends Phaser.GameObjects.Container {
     scene.add.existing(this);
   }
 
+  setScrolling(on: boolean): void {
+    this.button.releaseOnly = on;
+  }
+
   render(view: LabRowView): void {
     if (this.title.text !== view.title) this.title.setText(view.title);
     this.level.setText(view.level);
@@ -539,6 +563,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   private readonly parkingRow: UpgradeRow;
   private readonly cafeRow: UpgradeRow;
   private readonly bakeryRow: UpgradeRow;
+  private readonly farmRow: UpgradeRow;
+  private readonly schoolRow: UpgradeRow;
   private readonly busStopRow: UpgradeRow;
   private readonly hubRow: UpgradeRow;
   private readonly terraceRow: UpgradeRow;
@@ -556,6 +582,16 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   private readonly tabButtons: Record<Tab, Button>;
   private readonly amountButton: Button;
   private readonly handle: Phaser.GameObjects.Container;
+  // The rows live in one container clipped to the list band; a drag scrolls them when they do not fit.
+  private readonly rowList: Phaser.GameObjects.Container;
+  private readonly listMask: Phaser.GameObjects.Graphics;
+  private readonly scrollBar: Phaser.GameObjects.Graphics;
+  private shownRows: Phaser.GameObjects.Container[] = [];
+  private scroll = 0;
+  private maxScroll = 0;
+  private scrollSpeed = 0;
+  private drag: { id: number; startY: number; startScroll: number; moved: boolean; lastY: number; lastTime: number } | null = null;
+  private barKey = '';
 
   constructor(
     scene: Phaser.Scene,
@@ -569,8 +605,12 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     onOpenParking: () => void,
     onBuyBusStop: () => void,
     onBuyHub: () => void,
+    onBuyFarm: () => void,
     onBuyCafe: () => void,
     onBuyBakery: () => void,
+    // The cooking school: its buy button, and a tap on the row (collects a graduated class).
+    onBuySchool: () => void,
+    onTapSchool: () => void,
     onBuyTerrace: () => void,
     onBuyRoofBar: () => void,
     // The Savings row opens a dialog with the three tracks.
@@ -638,11 +678,13 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.parkingRow = new UpgradeRow(scene, rowY(0), onBuyParking, undefined, onOpenParking);
     this.busStopRow = new UpgradeRow(scene, rowY(1), onBuyBusStop);
     this.hubRow = new UpgradeRow(scene, rowY(2), onBuyHub);
-    this.cafeRow = new UpgradeRow(scene, rowY(3), onBuyCafe);
-    this.bakeryRow = new UpgradeRow(scene, rowY(4), onBuyBakery);
-    this.terraceRow = new UpgradeRow(scene, rowY(5), onBuyTerrace);
-    this.roofBarRow = new UpgradeRow(scene, rowY(6), onBuyRoofBar);
-    this.savingsRow = new UpgradeRow(scene, rowY(7), onOpenSavings, undefined, onOpenSavings);
+    this.farmRow = new UpgradeRow(scene, rowY(3), onBuyFarm);
+    this.cafeRow = new UpgradeRow(scene, rowY(4), onBuyCafe);
+    this.bakeryRow = new UpgradeRow(scene, rowY(5), onBuyBakery);
+    this.schoolRow = new UpgradeRow(scene, rowY(6), onBuySchool, undefined, onTapSchool);
+    this.terraceRow = new UpgradeRow(scene, rowY(7), onBuyTerrace);
+    this.roofBarRow = new UpgradeRow(scene, rowY(8), onBuyRoofBar);
+    this.savingsRow = new UpgradeRow(scene, rowY(9), onOpenSavings, undefined, onOpenSavings);
     this.dishRows = DISH_TIERS.map((_, i) => new UpgradeRow(scene, rowY(i), () => onBuyDish(i)));
     this.pantryRow = new UpgradeRow(scene, rowY(0), onRestock, undefined, onOpenPantry);
     this.labRows = RESEARCH_IDS.map((id, i) => new LabRow(scene, rowY(i), id, () => onResearch(id)));
@@ -655,7 +697,23 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
         lineSpacing: 6,
       })
       .setOrigin(0.5);
-    this.add([...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.bakeryRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows, this.labInfo]);
+    this.rowList = scene.add.container(0, 0, [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.farmRow, this.cafeRow, this.bakeryRow, this.schoolRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows, this.labInfo]);
+    this.scrollBar = scene.add.graphics();
+    this.add([this.rowList, this.scrollBar]);
+    // The band the rows are clipped to follows the drawer (see tickList); it only applies while the list scrolls.
+    this.listMask = scene.make.graphics({}, false);
+    this.listMask.fillStyle(0xffffff, 1).fillRect(0, LIST_TOP, GAME_WIDTH, LAYOUT.panelHeight - LIST_TOP + 400);
+    scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.pressList, this);
+    scene.input.on(Phaser.Input.Events.POINTER_MOVE, this.dragList, this);
+    scene.input.on(Phaser.Input.Events.POINTER_UP, this.releaseList, this);
+    scene.events.on(Phaser.Scenes.Events.UPDATE, this.tickList, this);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      scene.input.off(Phaser.Input.Events.POINTER_DOWN, this.pressList, this);
+      scene.input.off(Phaser.Input.Events.POINTER_MOVE, this.dragList, this);
+      scene.input.off(Phaser.Input.Events.POINTER_UP, this.releaseList, this);
+      scene.events.off(Phaser.Scenes.Events.UPDATE, this.tickList, this);
+      this.listMask.destroy();
+    });
 
     this.applyMode();
     scene.add.existing(this);
@@ -668,11 +726,78 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     if (spot === 'bakery') return [this.bakeryRow];
     if (spot === 'busStop') return [this.busStopRow];
     if (spot === 'hub') return [this.hubRow];
+    if (spot === 'farm') return [this.farmRow];
+    if (spot === 'school') return [this.schoolRow];
     if (spot === 'terrace') return [this.terraceRow, this.roofBarRow];
     const row = this.sectionRows[SECTION_IDS.indexOf(spot)];
     if (spot === 'kitchen') return [row, this.deliveryRow];
     if (spot === 'cashier') return [row, this.safeRow];
     return [row];
+  }
+
+  // Puts the shown rows at their places for the current scroll.
+  private layoutRows(): void {
+    const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
+    this.shownRows.forEach((row, i) => row.setY(rowY(i) - this.scroll));
+    this.drawScrollBar();
+  }
+
+  // A thin bar at the right edge shows where the list is while it scrolls.
+  private drawScrollBar(): void {
+    const key = `${this.maxScroll}:${Math.round(this.scroll)}:${this.mode.kind}`;
+    if (key === this.barKey) return;
+    this.barKey = key;
+    this.scrollBar.clear();
+    if (this.maxScroll <= 0 || this.mode.kind !== 'tab') return;
+    const view = LIST_BOTTOM - LIST_TOP;
+    const thumb = Math.max(46, (view * view) / (view + this.maxScroll));
+    const y = LIST_TOP + 6 + (view - 12 - thumb) * (this.scroll / this.maxScroll);
+    this.scrollBar.fillStyle(0x8a6a45, 0.55).fillRoundedRect(GAME_WIDTH - 12, y, 6, thumb, 3);
+  }
+
+  private pressList(pointer: Phaser.Input.Pointer): void {
+    if (this.maxScroll <= 0 || this.mode.kind !== 'tab' || this.drag) return;
+    const local = pointer.y - this.y;
+    if (local < LIST_TOP || local > LAYOUT.panelHeight) return;
+    this.drag = { id: pointer.id, startY: pointer.y, startScroll: this.scroll, moved: false, lastY: pointer.y, lastTime: pointer.time };
+    this.scrollSpeed = 0;
+  }
+
+  private dragList(pointer: Phaser.Input.Pointer): void {
+    const drag = this.drag;
+    if (!drag || pointer.id !== drag.id || !pointer.isDown) return;
+    const dy = pointer.y - drag.startY;
+    if (!drag.moved && Math.abs(dy) > TAP_SLOP) drag.moved = true;
+    if (!drag.moved) return;
+    this.scroll = Phaser.Math.Clamp(drag.startScroll - dy, 0, this.maxScroll);
+    const dt = Math.max(1, pointer.time - drag.lastTime);
+    // Speed in screen pixels per second, smoothed a little (positive: the list moves down the screen).
+    this.scrollSpeed = this.scrollSpeed * 0.5 + (((drag.lastY - pointer.y) / dt) * 1000) * 0.5;
+    drag.lastY = pointer.y;
+    drag.lastTime = pointer.time;
+    this.layoutRows();
+  }
+
+  private releaseList(pointer: Phaser.Input.Pointer): void {
+    const drag = this.drag;
+    if (!drag || pointer.id !== drag.id) return;
+    this.drag = null;
+    // A finger that rested before lifting does not fling.
+    if (!drag.moved || pointer.time - drag.lastTime > 90) this.scrollSpeed = 0;
+  }
+
+  // Every frame: keeps the clip band on the drawer and lets a flung list glide to a stop.
+  private tickList(_time: number, delta: number): void {
+    this.listMask.setPosition(this.x, this.y);
+    if (this.drag || Math.abs(this.scrollSpeed) < SCROLL_STOP_SPEED) {
+      if (!this.drag) this.scrollSpeed = 0;
+      return;
+    }
+    const dt = Math.min(delta / 1000, 0.05);
+    this.scroll = Phaser.Math.Clamp(this.scroll + this.scrollSpeed * dt, 0, this.maxScroll);
+    if (this.scroll <= 0 || this.scroll >= this.maxScroll) this.scrollSpeed = 0;
+    this.scrollSpeed *= Math.exp(-SCROLL_FRICTION * dt);
+    this.layoutRows();
   }
 
   private visibleHeight(): number {
@@ -803,6 +928,14 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.hubRow.pulse();
   }
 
+  pulseFarm(): void {
+    this.farmRow.pulse();
+  }
+
+  pulseSchool(): void {
+    this.schoolRow.pulse();
+  }
+
   pulseSavings(): void {
     this.savingsRow.pulse();
   }
@@ -903,6 +1036,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.bakeryRow.setHinted(hints.has('bakery'));
     this.busStopRow.setHinted(hints.has('busStop'));
     this.hubRow.setHinted(hints.has('hub'));
+    this.farmRow.setHinted(hints.has('farm'));
+    this.schoolRow.setHinted(hints.has('school'));
     this.terraceRow.setHinted(hints.has('terrace'));
     this.roofBarRow.setHinted(hints.has('roofBar'));
     this.pantryRow.setHinted(hints.has('pantry'));
@@ -914,7 +1049,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const open = this.mode.kind === 'tab' ? this.mode.tab : null;
     const h = this.hints;
     const restaurant = SECTION_IDS.some((id) => h.has(id)) || h.has('delivery') || h.has('safe');
-    const expand = !this.lockedTabs.expand && (h.has('parking') || h.has('valet') || h.has('wing') || h.has('cafe') || h.has('bakery') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id)));
+    const expand = !this.lockedTabs.expand && (h.has('parking') || h.has('valet') || h.has('wing') || h.has('cafe') || h.has('bakery') || h.has('farm') || h.has('school') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id)));
     this.hintDots.restaurant.setVisible(restaurant && open !== 'restaurant');
     this.hintDots.menu.setVisible(h.has('pantry') && open !== 'menu');
     this.hintDots.expand.setVisible(expand && open !== 'expand');
@@ -923,7 +1058,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   // Shows the rows of the current mode at their places and hides the rest.
   private applyMode(): void {
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
-    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.bakeryRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows];
+    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.farmRow, this.cafeRow, this.bakeryRow, this.schoolRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows];
     all.forEach((row) => row.setVisible(false));
     this.labInfo.setVisible(false);
     const mode = this.mode;
@@ -936,9 +1071,20 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       shown = this.pantryShown ? [this.pantryRow, ...this.dishRows] : this.dishRows;
     }
     else if (tab === 'lab') shown = this.labRows;
-    else if (tab === 'expand') shown = [this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.bakeryRow, this.terraceRow, this.roofBarRow, this.savingsRow];
+    else if (tab === 'expand') shown = [this.parkingRow, this.busStopRow, this.hubRow, this.farmRow, this.cafeRow, this.bakeryRow, this.schoolRow, this.terraceRow, this.roofBarRow, this.savingsRow];
     else if (mode.kind === 'spot') shown = this.spotRows(mode.spot);
-    shown.forEach((row, i) => row.setVisible(true).setY(rowY(i)));
+    this.shownRows = shown;
+    shown.forEach((row) => row.setVisible(true));
+    // The list scrolls when its rows do not fit (a tab; a spot only has a few). It starts at the top again.
+    const content = shown.length > 0 ? rowY(shown.length - 1) + ROW_HEIGHT / 2 : 0;
+    this.maxScroll = tab !== null && tab !== 'lab' ? Math.max(0, Math.ceil(content - LIST_BOTTOM)) : 0;
+    this.scroll = 0;
+    this.scrollSpeed = 0;
+    this.drag = null;
+    if (this.maxScroll > 0) this.rowList.setMask(this.listMask.createGeometryMask());
+    else this.rowList.clearMask();
+    all.forEach((row) => (row as UpgradeRow | LabRow).setScrolling(this.maxScroll > 0));
+    this.layoutRows();
     this.labInfo.setVisible(tab === 'lab');
     this.amountButton.setVisible(tab !== 'lab' && this.amountUnlocked);
     this.handle.setVisible(mode.kind !== 'closed');
@@ -957,7 +1103,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.labBadge.setVisible(!this.lockedTabs.lab && labNeedsAttention(state));
     const mode = this.mode;
     if (mode.kind === 'spot') {
-      if (mode.spot === 'parking' || mode.spot === 'busStop' || mode.spot === 'terrace' || mode.spot === 'hub' || mode.spot === 'cafe' || mode.spot === 'bakery') this.refreshExpand(state);
+      if (mode.spot === 'parking' || mode.spot === 'busStop' || mode.spot === 'terrace' || mode.spot === 'hub' || mode.spot === 'farm' || mode.spot === 'school' || mode.spot === 'cafe' || mode.spot === 'bakery') this.refreshExpand(state);
       else this.refreshSections(state);
     } else if (mode.kind === 'tab') {
       if (mode.tab === 'restaurant') this.refreshSections(state);
@@ -1108,8 +1254,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     });
     this.refreshBusStop(state);
     this.refreshHub(state);
+    this.refreshFarm(state);
     this.refreshCafe(state);
     this.refreshBakery(state);
+    this.refreshSchool(state);
     this.refreshTerrace(state);
     this.refreshSavings(state);
   }
@@ -1261,6 +1409,62 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     });
   }
 
+  // The cooking school: needs a recruited chef, then levels follow the buy amount. The row shows the class's time left, or
+  // that it has graduated (a tap on the row collects).
+  private refreshSchool(state: EconomyState): void {
+    const { levels, cost } = schoolBuyPlan(state, settings.buyAmount);
+    const level = state.schoolLevel;
+    const open = canOpenSchool(state);
+    const done = schoolGraduated(state);
+    this.schoolRow.render({
+      title: t('row.school'),
+      level: level > 0 ? levelText(level, levels) : '',
+      detail:
+        level === 0
+          ? open
+            ? t('row.schoolClosed')
+            : t('row.schoolLocked')
+          : done
+            ? t('row.schoolDone')
+            : t('row.schoolClass', { time: tDurationShort(Math.ceil(classSecondsLeft(state))), cards: cardsPerClass(level) }),
+      tag: done ? { text: '!', color: PALETTE.success } : null,
+      buttonLabel: formatNumber(cost),
+      buttonIcon: true,
+      affordable: open && state.money >= cost,
+      buyable: level > 0 || open,
+      highlight: done,
+      icon: schoolIcon(this.scene),
+      locked: level === 0 && !open,
+    });
+  }
+
+  // The urban farm: needs the pantry's second supplier, then levels follow the buy amount.
+  private refreshFarm(state: EconomyState): void {
+    const { levels, cost } = farmBuyPlan(state, settings.buyAmount);
+    const level = state.farmLevel;
+    const open = canOpenFarm(state);
+    const bonus = Math.round(farmFreshBonus(state) * 100);
+    const maxed = bonus >= Math.round(FARM.maxBonus * 100);
+    const next = Math.round(FARM.bonusPerLevel * 1000) / 10;
+    this.farmRow.render({
+      title: t('row.farm'),
+      level: level > 0 ? levelText(level, levels) : '',
+      detail:
+        level === 0
+          ? open
+            ? t('row.farmClosed')
+            : t('row.farmLocked', { name: t(`supplier.${FARM.minSupplierTier}` as TranslationKey) })
+          : maxed ? t('row.farmMax', { bonus }) : t('row.farmRate', { bonus, next }),
+      buttonLabel: formatNumber(cost),
+      buttonIcon: true,
+      affordable: open && state.money >= cost,
+      buyable: level > 0 || open,
+      highlight: false,
+      icon: farmIcon(this.scene),
+      locked: level === 0 && !open,
+    });
+  }
+
   // The bakery partnership: needs a cafe of some size, then levels follow the buy amount.
   private refreshBakery(state: EconomyState): void {
     const { levels, cost } = bakeryBuyPlan(state, settings.buyAmount);
@@ -1293,7 +1497,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const share = pantryShare(state);
     const auto = autoOrderActive(state);
     const stocked = state.pantry.stockSeconds > 0 || auto;
-    const bonus = Math.round(PANTRY.freshBonus * 100);
+    const bonus = Math.round((PANTRY.freshBonus + farmFreshBonus(state)) * 100);
     const cost = restockCost(state);
     const can = canRestock(state);
     const detail = auto

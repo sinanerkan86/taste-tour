@@ -24,6 +24,7 @@ const GLOW_DEPTH = 6100;
 // The layers reach as far as the painted world, a little past the plots beside the building.
 const LEFT = PAINTED.left;
 const WIDTH = PAINTED.right - PAINTED.left;
+const STAR_TILE = 1000;
 
 interface Key {
   // Fraction of the day.
@@ -133,7 +134,7 @@ export class DayLight {
   // The sky behind the plots below the terrace's backdrop (the city skyline), tinted the same way.
   private readonly lowWarm: Phaser.GameObjects.Rectangle;
   private readonly lowNight: Phaser.GameObjects.Rectangle;
-  private readonly stars: Phaser.GameObjects.Image;
+  private readonly stars: Phaser.GameObjects.Image[] = [];
   private readonly windowWarm: Phaser.GameObjects.Rectangle;
   private readonly windowNight: Phaser.GameObjects.Rectangle;
   // Glow layers and the strength each one has at full lamps.
@@ -186,9 +187,11 @@ export class DayLight {
     const lowHeight = HOUSE_TOP + 20 - BACKDROP_BOTTOM;
     this.lowWarm = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, WARM_SKY).setOrigin(0).setDepth(-1001.02).setAlpha(0);
     this.lowNight = scene.add.rectangle(LEFT, BACKDROP_BOTTOM, WIDTH, lowHeight, NIGHT_SKY).setOrigin(0).setDepth(-1001.01).setAlpha(0);
-    this.stars = addArt(scene, LEFT, ROOF.top, paintTexture(scene, `day-stars-${seed}`, WIDTH, skyHeight, (ctx) => paintStars(ctx, skyHeight, seed)), 0, 0)
-      .setDepth(SKY_DEPTH + 0.02)
-      .setAlpha(0);
+    // Stars in tiles (two variants side by side), so the texture memory does not grow with the world's width.
+    for (let x = 0, i = 0; x < WIDTH; x += STAR_TILE, i++) {
+      const tile = paintTexture(scene, `day-stars-${seed}-${i % 2}`, STAR_TILE, skyHeight, (ctx) => paintStars(ctx, STAR_TILE, skyHeight, seed + (i % 2) * 31));
+      this.stars.push(addArt(scene, LEFT + x, ROOF.top, tile, 0, 0).setDepth(SKY_DEPTH + 0.02).setAlpha(0));
+    }
 
     // The window in the back wall.
     this.windowWarm = scene.add
@@ -284,7 +287,8 @@ export class DayLight {
     this.lowNight.setAlpha(key.night * 0.88);
     this.night = key.night;
     this.warm = key.warm;
-    this.stars.setAlpha(Math.max(0, key.night * 1.25 - 0.25) * (1 - w * 0.8));
+    const starAlpha = Math.max(0, key.night * 1.25 - 0.25) * (1 - w * 0.8);
+    this.stars.forEach((tile) => tile.setAlpha(starAlpha));
     this.windowWarm.setAlpha(key.warm * 0.55);
     this.windowNight.setAlpha(key.night * 0.9);
     // Lamps come on at dusk and go out after dawn.
@@ -300,10 +304,10 @@ export class DayLight {
   }
 }
 
-function paintStars(ctx: Ctx, height: number, seed: number): void {
+function paintStars(ctx: Ctx, width: number, height: number, seed: number): void {
   const random = seeded(seed + 99);
-  for (let i = 0; i < 70; i++) {
-    const x = random() * WIDTH;
+  for (let i = 0; i < Math.round((width / 2920) * 70); i++) {
+    const x = random() * width;
     // More stars higher up.
     const y = random() * random() * height * 0.36;
     const size = 0.8 + random() * 1.8;

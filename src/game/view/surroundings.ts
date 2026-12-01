@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { FONT, GAME_WIDTH } from '../config';
-import { EDGE, FRONT, HUB, HUB_PASS, LOT, PAINTED, PIER, ROOF, WORLD } from './layout';
+import { EDGE, FRONT, HUB, HUB_PASS, LOT, PAINTED, PIER, ROOF, SCHOOL_HOUSE, WORLD } from './layout';
 import { ART_RES, type Ctx, addArt, css, ellipse, hGradient, paintTexture, rgba, roundRect, seeded, vGradient } from './paint';
 import { BAKERY, FACE_BOTTOM, HOUSE_HEIGHT, HOUSE_TOP, PLOT_BOTTOM, PLOT_TOP, PLOT_WIDTH, ROOFLINE_HEIGHT, SALE_BOARD, paintBakery, paintBakeryRoof, paintPlot, paintRoofline, paintWheat } from './plotArt';
 import { FACADE_TEXTURE_TOP, streetKey } from './street';
@@ -45,14 +45,17 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
   const key = `surround-${streetKey(street)}-${theme.sky.toString(16)}-${theme.wall.toString(16)}`;
   // The sky and the far city of the terrace's backdrop continue on both sides (one skyline, same horizon, scale and
   // haze); their towers run down behind the plots' roofs, which stand in front of them.
-  [-1, 1].forEach((k) => {
-    addArt(scene, k * GAME_WIDTH, ROOF.top, roofSideBackdropTexture(scene, theme, k as -1 | 1, HOUSE_TOP + 20), 0, 0).setDepth(-1001.3);
-  });
+  // One tile of sky per screen width, as far as the painted world reaches (alternating the two variants).
+  for (let n = 1; n * GAME_WIDTH < PAINTED.right || (n - 1) * GAME_WIDTH < -PAINTED.left; n++) {
+    const side = n % 2 === 1 ? 1 : -1;
+    if (n * GAME_WIDTH < PAINTED.right) addArt(scene, n * GAME_WIDTH, ROOF.top, roofSideBackdropTexture(scene, theme, side, HOUSE_TOP + 20), 0, 0).setDepth(-1001.3);
+    if ((n - 1) * GAME_WIDTH < -PAINTED.left) addArt(scene, -n * GAME_WIDTH, ROOF.top, roofSideBackdropTexture(scene, theme, side === 1 ? -1 : 1, HOUSE_TOP + 20), 0, 0).setDepth(-1001.3);
+  }
 
   // Further houses past each plot.
   const houses = (side: Side, x0: number, x1: number) =>
     x1 - x0 < 8 ? null : addArt(scene, x0, HOUSE_TOP, paintTexture(scene, `${key}-houses-${side}`, x1 - x0, HOUSE_HEIGHT, (ctx) => paintHouses(ctx, theme, street, x1 - x0, side)), 0, 0).setDepth(-1000.5);
-  houses('left', PAINTED.left, BAKERY.left);
+  houses('left', PAINTED.left, SCHOOL_HOUSE.left);
   houses('right', WORLD.right, PAINTED.right);
   // Their roofs: flat roofs with parapets, air conditioners and chimneys (also over the plot for sale, which is
   // the side wall of the house behind it, see paintPlot).
@@ -62,7 +65,7 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
       paintRoofline(ctx, 0, x1 - x0, seed);
       fadeRoof(ctx, x1 - x0, name === 'left' ? 'left' : 'right');
     }), 0, 0).setDepth(-1000.4);
-  roofline('left', PAINTED.left, BAKERY.left, 31);
+  roofline('left', PAINTED.left, SCHOOL_HOUSE.left, 31);
   roofline('right', WORLD.right, PAINTED.right, 47);
   addArt(scene, BAKERY.left, HOUSE_TOP - ROOFLINE_HEIGHT - 20, paintTexture(scene, `${key}-bakery-roof`, BAKERY.width, ROOFLINE_HEIGHT + 20, (ctx) => {
     ctx.translate(0, 20);

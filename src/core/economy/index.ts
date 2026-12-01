@@ -18,3 +18,5 @@ export * from './expenses';
 export * from './pantry';
 export * from './hints';
 export * from './bakery';
+export * from './farm';
+export * from './school';

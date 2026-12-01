@@ -1,8 +1,12 @@
 import type { SectionId } from '../../core/economy';
 import { LAYOUT } from '../config';
 
-const WORLD_LEFT = -720;
-const WORLD_RIGHT = 1800;
+const WORLD_LEFT = -1500;
+const WORLD_RIGHT = 2540;
+// The parking lot and its wings span the first block of the street (the building and the plots on either side of it).
+// Plots added further out (the urban farm on the right) have their own frontage, see FARM_PLOT.
+const LOT_LEFT = -720;
+const LOT_RIGHT = 1800;
 
 export interface Point {
   x: number;
@@ -75,7 +79,9 @@ export const LOT_SLOTS: number[] = [130, 296, 462, 628, 794, 960];
 export const WING_SLOTS = { left: [-540, -374, -208], right: [1190, 1356, 1522] } as const;
 export const WING_DRIVEWAYS = { left: { from: -700, to: -520 }, right: { from: 1620, to: 1780 } } as const;
 // Where each wing starts and ends (the lot's own slots are between 0 and 1080).
-export const WING_RANGE = { left: { from: WORLD_LEFT, to: 0 }, right: { from: 1080, to: WORLD_RIGHT } } as const;
+export const WING_RANGE = { left: { from: LOT_LEFT, to: 0 }, right: { from: 1080, to: LOT_RIGHT } } as const;
+// The stretch of the world the parking lot covers (the wings' ground and the asphalt reach EDGE past it).
+export const LOT_RANGE = { left: LOT_LEFT, right: LOT_RIGHT } as const;
 // Where guests stand while the car is parked for them, and the valet's own spot.
 export const VALET_DROP = { left: 330, right: 750 } as const;
 export const PARKING_ANCHOR: Point = { x: 540, y: 1880 };
@@ -84,8 +90,8 @@ export const PARKING_ANCHOR: Point = { x: 540, y: 1880 };
 export const BUS_STOP_SPOT = { x: 130, y: STREET.curb - 6, signX: 242, alightY: STREET.curb + 4 } as const;
 export const BUS_STOP_ANCHOR: Point = { x: BUS_STOP_SPOT.x - 90, y: BUS_STOP_SPOT.y - 280 };
 // Everything the camera may show.
-// The world is wider than the building: a plot on each side (the left one is a neighbour for now, the
-// right one becomes the courier hub). The building's outer walls (PIER) stand between.
+// The world is wider than the building: plots on each side (the cafe and the bakery on the left, the courier hub and
+// the urban farm on the right). The building's outer walls (PIER) stand between.
 export const WORLD = { top: ROOF.top, bottom: LOT.bottom, left: WORLD_LEFT, right: WORLD_RIGHT } as const;
 export const PIER = 48;
 // Painted a little past the world's edges (further neighbours and a fade), so nothing ends hard.
@@ -126,7 +132,7 @@ export const CAFE_TABLES: Point[] = [
   { x: CAFE_HOUSE.left + 350, y: 1244 },
 ];
 export const CAFE_ANCHOR: Point = { x: CAFE_HOUSE.left + 220, y: 1000 };
-// The bakery one plot further out (partly past the world's left edge, so its door is the part to see): its door, where
+// The bakery one plot further out (the cooking school stands one plot beyond it): its door, where
 // the baker stands and the apprentice starts, the point beside the cafe's window where trays are handed in, and the
 // camera's anchor.
 export const BAKERY_HOUSE = { left: CAFE_HOUSE.left - 440, right: CAFE_HOUSE.left, width: 440 } as const;
@@ -135,6 +141,26 @@ export const BAKERY_BAKER: Point = { x: BAKERY_DOOR_X, y: 1186 };
 export const BAKERY_EXIT: Point = { x: BAKERY_DOOR_X, y: 1232 };
 export const CAFE_HANDOVER: Point = { x: CAFE_HOUSE.left + 36, y: 1262 };
 export const BAKERY_ANCHOR: Point = { x: BAKERY_HOUSE.left + 320, y: 1000 };
+// The urban farm on the plot past the courier hub (the hub's outer wall ends at HUB.plotRight): a glass greenhouse in a
+// yard behind a picket fence. The greenhouse's front glass wall stands on `base`; `eave` is where the roof starts and
+// `ridge` its top. The gate in the fence, where the farmhand sets out with the cart, and the camera's anchor.
+export const FARM_PLOT = { left: 1800, right: WORLD_RIGHT } as const;
+export const FARM_HOUSE = { left: 1824, right: 2402, base: 1004, eave: 790, ridge: 500 } as const;
+export const FARM_DOOR_X = (FARM_HOUSE.left + FARM_HOUSE.right) / 2;
+export const FARM_GATE_X = FARM_DOOR_X + 20;
+export const FARM_EXIT: Point = { x: FARM_GATE_X, y: 1262 };
+export const FARM_FARMER: Point = { x: FARM_DOOR_X - 60, y: 1060 };
+export const FARM_ANCHOR: Point = { x: FARM_DOOR_X, y: 900 };
+// The cooking school on the plot past the bakery, at the world's left end: a two-storey house, 560 wide. Its door, the
+// ground-floor windows (the teaching kitchen: the instructor's window on the left, the students' on the right), the station
+// spots behind the right window, where the graduates gather in front of the door, and the camera's anchor.
+export const SCHOOL_HOUSE = { left: BAKERY_HOUSE.left - 560, right: BAKERY_HOUSE.left, width: 560 } as const;
+export const SCHOOL_DOOR_X = SCHOOL_HOUSE.left + 280;
+export const SCHOOL_WINDOW = { top: 244 + 600, bottom: 244 + 850, left1: SCHOOL_HOUSE.left + 28, right1: SCHOOL_HOUSE.left + 236, left2: SCHOOL_HOUSE.left + 324, right2: SCHOOL_HOUSE.left + 532 } as const;
+export const SCHOOL_INSTRUCTOR: Point = { x: SCHOOL_HOUSE.left + 132, y: SCHOOL_WINDOW.bottom - 18 };
+export const SCHOOL_STATIONS: Point[] = [0, 1, 2, 3].map((i) => ({ x: SCHOOL_HOUSE.left + 358 + i * 52, y: SCHOOL_WINDOW.bottom - 18 }));
+export const SCHOOL_YARD: Point[] = [0, 1, 2, 3].map((i) => ({ x: SCHOOL_DOOR_X - 120 + i * 80, y: 1228 + (i % 2) * 14 }));
+export const SCHOOL_ANCHOR: Point = { x: SCHOOL_HOUSE.left + 300, y: 1000 };
 // The pass-through in the restaurant's right wall (the shared pier), where couriers walk to the hub.
 export const HUB_PASS = { y0: 478, y1: 600 } as const;
 export const HUB_PASS_X = 1104;
@@ -285,7 +311,7 @@ export const SECTION_ANCHORS: Record<SectionId, Point> = {
 
 // Where a tap in the scene opens a part of the restaurant's upgrades (checked in this order).
 // Rectangles in world coordinates: x, y, width, height.
-export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery';
+export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery' | 'farm' | 'school';
 export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
   [
     'busStop',
@@ -307,9 +333,11 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
   ['hub', [[HUB.plotLeft, HUB.wallTop - 60, HUB.plotRight - HUB.plotLeft, FRONT.faceBottom + 40 - (HUB.wallTop - 60)]]],
+  ['farm', [[FARM_PLOT.left, 300, FARM_PLOT.right - FARM_PLOT.left, FRONT.faceBottom + 40 - 300]]],
   ['cafe', [[CAFE_HOUSE.left, 180, CAFE_HOUSE.width + 20, 1146 + 60 - 180]]],
+  ['school', [[SCHOOL_HOUSE.left, 180, SCHOOL_HOUSE.width, 1146 + 60 - 180]]],
   ['bakery', [[BAKERY_HOUSE.left, 180, BAKERY_HOUSE.width, 1146 + 60 - 180]]],
-  ['parking', [[WORLD.left, LOT.top, WORLD.right - WORLD.left, LOT.bottom - LOT.top]]],
+  ['parking', [[WORLD.left, LOT.top, LOT_RANGE.right - WORLD.left, LOT.bottom - LOT.top]]],
   [
     'terrace',
     [
@@ -318,7 +346,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
 ];
-export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR, cafe: CAFE_ANCHOR, bakery: BAKERY_ANCHOR };
+export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR, cafe: CAFE_ANCHOR, bakery: BAKERY_ANCHOR, farm: FARM_ANCHOR, school: SCHOOL_ANCHOR };
 
 export function spotAt(point: Point): SpotId | null {
   for (const [id, rects] of SPOT_AREAS) {

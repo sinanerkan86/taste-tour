@@ -19,6 +19,8 @@ const PAN_MS = 450;
 // than the opening zoom (and at least MIN_MAX_ZOOM).
 const MAX_ZOOM_OVER_FIT = 1.75;
 const MIN_MAX_ZOOM = 2;
+// The widest stretch of the world the view may show (the first block of the street, 2520 world pixels).
+const MAX_VIEW_WIDTH = 2520;
 const WHEEL_ZOOM_STEP = 0.999; // zoom factor per wheel delta unit
 // Horizontal drag (screen pixels) after which the player has found the sideways scroll.
 const SIDEWAYS_DRAG = 90;
@@ -76,7 +78,8 @@ export class RoomCamera {
     const center = this.center;
     this.camera.setViewport(0, top, GAME_WIDTH, height);
     this.fitZoom = Math.max(1, height / FIT_HEIGHT);
-    this.minZoom = GAME_WIDTH / (WORLD.right - WORLD.left);
+    // Never zoomed out further than the first block of the street (the world has grown past it; the rest is a drag away).
+    this.minZoom = GAME_WIDTH / Math.min(WORLD.right - WORLD.left, MAX_VIEW_WIDTH);
     this.maxZoom = Math.max(MIN_MAX_ZOOM, this.fitZoom * MAX_ZOOM_OVER_FIT);
     this.camera.setZoom(Phaser.Math.Clamp(first ? this.fitZoom : this.fitZoom * relative, this.minZoom, this.maxZoom));
     // On short screens the opening view keeps the back wall at the top.

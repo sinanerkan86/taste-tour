@@ -5,6 +5,7 @@ import { newChefs, type ChefState } from './chefs';
 import { newPurchases, type Purchases } from './shop';
 import { newDaily, type DailyState } from './daily';
 import { newSavings, type SavingsLevels } from './expenses';
+import { advanceSchool } from './school';
 import { drainPantry, freshCoverage, freshMultiplier, newPantry, type PantryState } from './pantry';
 
 export interface EconomyState {
@@ -61,6 +62,11 @@ export interface EconomyState {
   cafeLevel: number;
   // Bakery partnership level (0 = none; needs the cafe at BAKERY.minCafeLevel); starts over with a franchise.
   bakeryLevel: number;
+  // Urban farm level (0 = none; needs the pantry's second supplier tier); starts over with a franchise.
+  farmLevel: number;
+  // Cooking school level (0 = closed; needs a recruited chef) and the seconds into the current class; both start over with a franchise.
+  schoolLevel: number;
+  schoolProgress: number;
   // Parking wings owned (0, 1 = left, 2 = left and right); starts over with a franchise.
   wings: number;
   // Seconds into the restaurant's day (see day.ts); it only runs while the game is open and survives franchises.
@@ -106,6 +112,9 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     hubLevel: 0,
     cafeLevel: 0,
     bakeryLevel: 0,
+    farmLevel: 0,
+    schoolLevel: 0,
+    schoolProgress: 0,
     wings: 0,
     dayTime: 0,
     dayIndex: 0,
@@ -390,6 +399,7 @@ function boostedSeconds(s: number, boosts: { seconds: number; bonus: number }[])
 // Runs down timed effects (Rush, review, pantry stock, ad cooldowns, lab research).
 export function passTime(state: EconomyState, seconds: number): void {
   drainPantry(state, seconds);
+  advanceSchool(state, seconds);
   state.rushSeconds = Math.max(0, state.rushSeconds - seconds);
   state.reviewSeconds = Math.max(0, state.reviewSeconds - seconds);
   state.timeSkipCooldown = Math.max(0, state.timeSkipCooldown - seconds);

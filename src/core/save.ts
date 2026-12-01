@@ -1,5 +1,7 @@
 import {
   BAKERY,
+  FARM,
+  SCHOOL,
   CHEF,
   CHEF_IDS,
   DAILY,
@@ -16,7 +18,9 @@ import {
   RESEARCH_IDS,
   SECTION_IDS,
   cityCostScale,
+  classSeconds,
   dayLength,
+  recruitedChefs,
   earningsOver,
   labSlotCount,
   offlineCapSeconds,
@@ -112,6 +116,10 @@ export function parseSave(json: string): SaveData | null {
     cafeLevel: Math.max(0, Math.floor(finiteOr(saved.cafeLevel, 0))),
     // The bakery partnership needs a cafe of the minimum size.
     bakeryLevel: finiteOr(saved.cafeLevel, 0) >= BAKERY.minCafeLevel ? Math.max(0, Math.floor(finiteOr(saved.bakeryLevel, 0))) : 0,
+    // The urban farm needs the pantry's supplier tier.
+    farmLevel: finiteOr(saved.pantry?.supplier, 0) >= FARM.minSupplierTier ? Math.max(0, Math.floor(finiteOr(saved.farmLevel, 0))) : 0,
+    schoolLevel: Math.max(0, Math.floor(finiteOr(saved.schoolLevel, 0))),
+    schoolProgress: Math.max(0, finiteOr(saved.schoolProgress, 0)),
     wings: finiteOr(saved.parkingLevel, 0) >= 1 ? Math.min(2, Math.max(0, Math.floor(finiteOr(saved.wings, 0)))) : 0,
     // Where the restaurant's day stands (older saves start in the morning).
     dayTime: Math.max(0, finiteOr(saved.dayTime, 0)) % dayLength(),
@@ -127,6 +135,9 @@ export function parseSave(json: string): SaveData | null {
     economy.chefs.levels[id] = Math.min(chefMaxLevel(), Math.max(0, Math.floor(finiteOr(saved.chefs?.levels?.[id], 0))));
   }
   economy.chefs.pool = Math.max(0, Math.floor(finiteOr(saved.chefs?.pool, 0)));
+  // The cooking school needs a recruited chef; a class never runs past its length.
+  if (recruitedChefs(economy) < SCHOOL.minChefsRecruited) economy.schoolLevel = 0;
+  economy.schoolProgress = economy.schoolLevel > 0 ? Math.min(economy.schoolProgress, classSeconds(economy.schoolLevel)) : 0;
   // Saves from 1.3.0-1.4.x kept cards per chef: they all go into the shared pool.
   const perChef = (saved.chefs as { cards?: Record<string, unknown> } | undefined)?.cards;
   if (typeof perChef === 'object' && perChef !== null) {

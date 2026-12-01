@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { FONT } from '../config';
-import { CROSSWALK, DRIVEWAYS, LOT, LOT_SLOTS, PAINTED, STREET, VALET_DROP, WALK_LANES, WING_DRIVEWAYS, WING_RANGE, WING_SLOTS, type Point } from './layout';
+import { CROSSWALK, DRIVEWAYS, EDGE, LOT, LOT_SLOTS, STREET, VALET_DROP, WALK_LANES, WING_DRIVEWAYS, WING_RANGE, WING_SLOTS, type Point } from './layout';
 import { addLotClosed, addLotGround, addLotWall, coneTexture, parkingSignTexture, valetStandTexture, WALL_TOP } from './lot';
 import { ART_RES, addArt } from './paint';
 import { streetLampTexture, streetTreeTexture } from './street';
@@ -245,8 +245,8 @@ export class ParkingLot {
   // The fenced plot of a locked wing with a "coming soon" sign on it.
   private buildWingClosed(side: 'left' | 'right'): void {
     const range = WING_RANGE[side];
-    const from = side === 'left' ? PAINTED.left : range.from;
-    const to = side === 'left' ? range.to : PAINTED.right;
+    const from = side === 'left' ? range.from - EDGE : range.from;
+    const to = range.to;
     const images = addLotClosed(this.scene, from, to, `wing-closed-${side}`).map((image) => image.setDepth(LOT.top + 14));
     const cx = (range.from + range.to) / 2;
     const sign = addArt(this.scene, cx, LOT.top + 150, wingSignTexture(this.scene), WING_SIGN.ox, WING_SIGN.oy).setDepth(LOT.top + 150);

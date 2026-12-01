@@ -5,6 +5,7 @@ import {
   canAutoOrder,
   canRestock,
   cityConfig,
+  farmFreshBonus,
   nextSupplier,
   pantryCapacity,
   pantryShare,
@@ -46,6 +47,7 @@ export class PantryModal extends Phaser.GameObjects.Container {
   private readonly stockText: Phaser.GameObjects.Text;
   private readonly stockBar: Phaser.GameObjects.Graphics;
   private readonly effectText: Phaser.GameObjects.Text;
+  private readonly farmText: Phaser.GameObjects.Text;
   private readonly restockButton: Button;
   private readonly supplierText: Phaser.GameObjects.Text;
   private readonly supplierDetail: Phaser.GameObjects.Text;
@@ -94,7 +96,9 @@ export class PantryModal extends Phaser.GameObjects.Container {
     this.effectText = scene.add.text(left + 175, stockY + 118, '', { ...plain(26, PALETTE.muted), wordWrap: wrapStyle(BAR.width + 40) }).setOrigin(0, 0);
     this.restockButton = new Button(scene, left + PANEL.width - BUTTON.width / 2 - 24, stockY + 90, BUTTON.width, BUTTON.height, () => this.actions.restock(), 'coin');
     this.restockButton.sound = 'buy';
-    children.push(this.stockText, this.stockBar, this.effectText, this.restockButton);
+    // The urban farm's share of the fresh bonus, in the gap under the stock card (shown once the farm is open).
+    this.farmText = scene.add.text(cx, stockY + 218, '', plain(26, PALETTE.success, true)).setOrigin(0.5);
+    children.push(this.stockText, this.stockBar, this.effectText, this.restockButton, this.farmText);
 
     // Supplier card.
     const supplierY = top + 580;
@@ -148,7 +152,9 @@ export class PantryModal extends Phaser.GameObjects.Container {
     this.stockBar.fillStyle(0x000000, 0.14).fillRoundedRect(this.barX, this.barY, BAR.width, BAR.height, 8);
     const color = share > 0.25 ? 0x4a8c3a : share > 0 ? 0xe0a100 : 0xc0392b;
     if (share > 0) this.stockBar.fillStyle(color, 1).fillRoundedRect(this.barX, this.barY, Math.max(BAR.height, BAR.width * share), BAR.height, 8);
-    const bonus = Math.round(PANTRY.freshBonus * 100);
+    const farmBonus = Math.round(farmFreshBonus(state) * 100);
+    const bonus = Math.round(PANTRY.freshBonus * 100) + farmBonus;
+    this.farmText.setText(farmBonus > 0 ? t('pantry.farmBonus', { bonus: farmBonus }) : '').setVisible(farmBonus > 0);
     this.effectText.setText(share > 0 || auto ? t('pantry.bonus', { bonus }) : t('pantry.empty'));
 
     const can = canRestock(state);

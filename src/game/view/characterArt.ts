@@ -47,6 +47,8 @@ export type Part =
   | 'rubberApron'
   | 'sash'
   | 'sunHat'
+  | 'strawHat'
+  | 'overalls'
   | 'bowTie'
   | 'tailcoat'
   | 'tailcoatBack'
@@ -109,6 +111,8 @@ const PAINTERS: Record<Part, (ctx: Ctx) => void> = {
   rubberApron: paintRubberApron,
   sash: paintSash,
   sunHat: paintSunHat,
+  strawHat: paintStrawHat,
+  overalls: paintOveralls,
   bowTie: paintBowTie,
   tailcoat: paintTailcoat,
   tailcoatBack: paintTailcoatBack,
@@ -939,6 +943,86 @@ function paintSunHat(ctx: Ctx): void {
   ctx.fill();
   ctx.fillStyle = '#f4b400';
   ctx.fillRect(-20, -135, 40, 6);
+}
+
+// A farmer's straw hat: a wide, slightly tilted brim, a round crown with woven lines and a red band.
+function paintStrawHat(ctx: Ctx): void {
+  ctx.fillStyle = radial(ctx, 0, -126, 0, 44, [
+    [0, '#f4dc8a'],
+    [1, '#c39a48'],
+  ]);
+  ellipse(ctx, 0, -126, 44, 10);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.strokeStyle = 'rgba(120,80,20,0.35)';
+  ctx.lineWidth = 1;
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(0, -126, 44 - Math.abs(i) * 2, 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = vGradient(ctx, -150, -124, [
+    [0, '#fbe9a4'],
+    [1, '#d2ab58'],
+  ]);
+  roundRect(ctx, -20, -150, 40, 28, [14, 14, 4, 4]);
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.strokeStyle = 'rgba(120,80,20,0.3)';
+  for (let y = -146; y < -126; y += 5) {
+    ctx.beginPath();
+    ctx.moveTo(-18, y);
+    ctx.lineTo(18, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#b5452c';
+  ctx.fillRect(-20, -134, 40, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(-14, -133, 10, 2);
+}
+
+// Denim dungarees: a bib with two straps over the shoulders, a chest pocket, brass buttons and stitching.
+function paintOveralls(ctx: Ctx): void {
+  ctx.fillStyle = hGradient(ctx, -21, 21, [
+    [0, '#4f82bf'],
+    [0.4, '#3d6ca6'],
+    [1, '#2c5084'],
+  ]);
+  ctx.beginPath();
+  ctx.moveTo(-16, -76);
+  ctx.lineTo(16, -76);
+  ctx.lineTo(21, -28);
+  ctx.lineTo(-21, -28);
+  ctx.closePath();
+  ctx.fill();
+  outline(ctx, 1);
+  ctx.strokeStyle = '#3d6ca6';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(-12, -76);
+  ctx.lineTo(-15, -90);
+  ctx.moveTo(12, -76);
+  ctx.lineTo(15, -90);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,230,160,0.55)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.strokeRect(-9, -68, 18, 14);
+  ctx.beginPath();
+  ctx.moveTo(-19, -34);
+  ctx.lineTo(19, -34);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  roundRect(ctx, -8, -67, 16, 12, 2);
+  ctx.fill();
+  ctx.fillStyle = '#e8c46a';
+  [-13, 13].forEach((x) => {
+    ctx.beginPath();
+    ctx.arc(x, -78, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
 }
 
 // A black tailcoat over the white shirt: lapels, a shirt front and short tails at the hips.

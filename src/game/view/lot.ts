@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
-import { CROSSWALK, DRIVEWAYS, LOT, LOT_SLOTS, PAINTED, WING_DRIVEWAYS, WING_SLOTS } from './layout';
+import { CROSSWALK, DRIVEWAYS, EDGE, LOT, LOT_RANGE, LOT_SLOTS, PAINTED, WING_DRIVEWAYS, WING_SLOTS } from './layout';
 import { type Ctx, addWideArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, roundRect, seeded, vGradient } from './paint';
 import type { StreetTheme } from './streetThemes';
 
@@ -10,9 +10,10 @@ import type { StreetTheme } from './streetThemes';
 // - furniture: the P sign, cones on slots that are not open yet, the valet stand, and a low wall
 //   with shrubs along the front edge.
 
-// The lot's ground, wall and gravel run across the whole world; the slots stay in the middle.
-const X0 = PAINTED.left;
-const X1 = PAINTED.right;
+// The lot's ground and gravel cover the first block of the street (a little past its left end, which was the world's edge);
+// plots further out have their own frontage (see farmArt.ts). The wall and its hedges run across the whole painted world.
+const X0 = LOT_RANGE.left - EDGE;
+const X1 = LOT_RANGE.right;
 const WORLD_W = X1 - X0;
 const SLOT_WIDTH = LOT_SLOTS[1] - LOT_SLOTS[0];
 // Lines run toward this point, like the pavement joints.
@@ -198,7 +199,7 @@ function paintMarkings(ctx: Ctx, direction: 1 | -1): void {
 export const CLOSED_TOP = LOT.top - 60;
 
 // With from/to it fences one parking wing instead of the whole lot (no P banner).
-export function addLotClosed(scene: Phaser.Scene, from = X0, to = X1, name = 'lot-closed'): Phaser.GameObjects.Image[] {
+export function addLotClosed(scene: Phaser.Scene, from: number = X0, to: number = X1, name = 'lot-closed'): Phaser.GameObjects.Image[] {
   const top = LOT.top + 12;
   return addWideArt(scene, name, from, to, CLOSED_TOP, WALL_TOP + 24 - CLOSED_TOP, (ctx) => {
     ctx.translate(0, -CLOSED_TOP);
@@ -568,12 +569,12 @@ export function valetStandTexture(scene: Phaser.Scene, street: StreetTheme): str
 // A low brick wall with clipped hedges along the front of the lot. Origin: top-left at WALL_TOP - 40.
 export function addLotWall(scene: Phaser.Scene, street: StreetTheme): Phaser.GameObjects.Image[] {
   const height = LOT.bottom - WALL_TOP + 40;
-  return addWideArt(scene, `lot-wall3d-${street.tree.leaf.toString(16)}`, X0, X1, WALL_TOP - 40, height, (ctx) => {
+  return addWideArt(scene, `lot-wall3d-${street.tree.leaf.toString(16)}`, PAINTED.left, PAINTED.right, WALL_TOP - 40, height, (ctx) => {
     ctx.translate(0, -(WALL_TOP - 40));
     const random = seeded(53);
     const leaf = street.tree.leaf;
     // Hedges behind the wall: several clumps per bush, dark inside, lit on the upper left, with leaf specks.
-    for (let x = X0 + 20; x < X1; x += 70 + random() * 30) {
+    for (let x = PAINTED.left + 20; x < PAINTED.right; x += 70 + random() * 30) {
       const r = 30 + random() * 12;
       for (let layer = 0; layer < 2; layer++) {
         for (let i = 0; i < 3; i++) {
@@ -610,11 +611,11 @@ export function addLotWall(scene: Phaser.Scene, street: StreetTheme): Phaser.Gam
     const faceTop = WALL_TOP + 6;
     const faceH = 36;
     ctx.fillStyle = '#4a2a20';
-    ctx.fillRect(X0, faceTop, WORLD_W, faceH);
+    ctx.fillRect(PAINTED.left, faceTop, (PAINTED.right - PAINTED.left), faceH);
     const course = 12;
     for (let row = 0; row < 3; row++) {
       const y = faceTop + row * course;
-      for (let x = row % 2 === 0 ? X0 : X0 - 18; x < X1; x += 36) {
+      for (let x = row % 2 === 0 ? PAINTED.left : PAINTED.left - 18; x < PAINTED.right; x += 36) {
         const tone = (random() - 0.5) * 0.22 + (random() < 0.07 ? -0.14 : 0);
         ctx.fillStyle = vGradient(ctx, y, y + course, [
           [0, css(0xb25f42, tone + 0.14)],
@@ -634,7 +635,7 @@ export function addLotWall(scene: Phaser.Scene, street: StreetTheme): Phaser.Gam
       }
     }
     // Piers every so often: a slightly wider column.
-    for (let x = X0; x < X1; x += 270) {
+    for (let x = PAINTED.left; x < PAINTED.right; x += 270) {
       ctx.fillStyle = vGradient(ctx, faceTop, faceTop + faceH, [
         [0, '#b05c40'],
         [1, '#7a3822'],
@@ -654,18 +655,18 @@ export function addLotWall(scene: Phaser.Scene, street: StreetTheme): Phaser.Gam
       [0, '#f1ede4'],
       [1, '#d4cfc3'],
     ]);
-    ctx.fillRect(X0, WALL_TOP - 8, WORLD_W, 8);
+    ctx.fillRect(PAINTED.left, WALL_TOP - 8, (PAINTED.right - PAINTED.left), 8);
     ctx.fillStyle = vGradient(ctx, WALL_TOP - 1, WALL_TOP + 7, [
       [0, '#cfc9bc'],
       [0.5, '#a39d90'],
       [1, '#6d685e'],
     ]);
-    ctx.fillRect(X0, WALL_TOP - 1, WORLD_W, 8);
+    ctx.fillRect(PAINTED.left, WALL_TOP - 1, (PAINTED.right - PAINTED.left), 8);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillRect(X0, WALL_TOP - 8, WORLD_W, 1.2);
+    ctx.fillRect(PAINTED.left, WALL_TOP - 8, (PAINTED.right - PAINTED.left), 1.2);
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.fillRect(X0, WALL_TOP + 7, WORLD_W, 2);
-    for (let x = X0 + 60; x < X1; x += 120) {
+    ctx.fillRect(PAINTED.left, WALL_TOP + 7, (PAINTED.right - PAINTED.left), 2);
+    for (let x = PAINTED.left + 60; x < PAINTED.right; x += 120) {
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fillRect(x, WALL_TOP - 8, 1.8, 15);
       ctx.fillStyle = 'rgba(255,255,255,0.4)';
@@ -673,17 +674,17 @@ export function addLotWall(scene: Phaser.Scene, street: StreetTheme): Phaser.Gam
     }
     for (let i = 0; i < 90; i++) {
       ctx.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.3)';
-      ctx.fillRect(random() * WORLD_W + X0, WALL_TOP - 7 + random() * 6, 2, 1.2);
+      ctx.fillRect(random() * (PAINTED.right - PAINTED.left) + PAINTED.left, WALL_TOP - 7 + random() * 6, 2, 1.2);
     }
     // The wall's shadow on the grass in front.
     ctx.fillStyle = vGradient(ctx, WALL_TOP + 42, WALL_TOP + 62, [
       [0, 'rgba(0,0,0,0.42)'],
       [1, 'rgba(0,0,0,0)'],
     ]);
-    ctx.fillRect(X0, WALL_TOP + 42, WORLD_W, 20);
+    ctx.fillRect(PAINTED.left, WALL_TOP + 42, (PAINTED.right - PAINTED.left), 20);
     // Grass tufts at the foot.
     for (let i = 0; i < 260; i++) {
-      const gx = random() * WORLD_W + X0;
+      const gx = random() * (PAINTED.right - PAINTED.left) + PAINTED.left;
       const gy = WALL_TOP + 44 + random() * 8;
       ctx.strokeStyle = random() < 0.5 ? '#6f9f4f' : '#3f6c2c';
       ctx.lineWidth = 1.2;

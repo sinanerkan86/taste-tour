@@ -10,6 +10,9 @@ export interface ButtonStyle {
   stroke: number;
 }
 
+// Screen pixels a press may travel and still count as a tap on a button inside a scrolling list.
+export const TAP_SLOP = 14;
+
 export const BUTTON_STYLES = {
   buy: { face: 0xffbe1a, text: 0xffffff, stroke: 0x8a4a00 },
   primary: { face: 0xec4a3c, text: 0xffffff, stroke: 0x7a1a12 },
@@ -27,6 +30,9 @@ export class Button extends Phaser.GameObjects.Container {
   private enabled = true;
   // Played on a press while enabled; null for silence.
   sound: Sfx | null = 'click';
+  // Inside a scrolling list a press may turn into a drag: the button then fires on release, and only if the finger stayed put.
+  releaseOnly = false;
+  private pressed = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -49,13 +55,23 @@ export class Button extends Phaser.GameObjects.Container {
       this.add(this.icon);
     }
     this.setSize(w, h).setInteractive({ useHandCursor: true });
-    this.on('pointerdown', () => {
-      if (!this.enabled) return;
+    const fire = () => {
       audio.unlock();
       if (this.sound) audio.play(this.sound);
       scene.tweens.add({ targets: this, scale: 0.93, duration: 60, yoyo: true, ease: 'Quad.easeOut' });
       onClick();
+    };
+    this.on('pointerdown', () => {
+      if (!this.enabled) return;
+      if (this.releaseOnly) this.pressed = true;
+      else fire();
     });
+    this.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const tap = this.pressed && pointer.getDistance() < TAP_SLOP;
+      this.pressed = false;
+      if (tap && this.enabled) fire();
+    });
+    this.on('pointerout', () => (this.pressed = false));
     this.setButtonStyle(BUTTON_STYLES.buy);
     scene.add.existing(this);
   }

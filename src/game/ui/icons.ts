@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { SectionId } from '../../core/economy';
+import { paintToqueCap } from '../view/schoolArt';
 import { type Ctx, css, ellipse, hGradient, paintTexture, radial, roundRect, shade, vGradient } from '../view/paint';
 
 // Round painted badges for the upgrade panel: one per restaurant section and one per dish.
@@ -1972,6 +1973,78 @@ export function bakeryIcon(scene: Phaser.Scene): string {
       c.moveTo(-4, -24);
       c.quadraticCurveTo(0, -22, 4, -24);
       c.stroke();
+    }),
+  );
+}
+
+export const SCHOOL_COLOR = 0x2f7a5a;
+
+// A chef's toque under a graduation mortarboard on a green badge.
+export function schoolIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-school', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, SCHOOL_COLOR, (c) => {
+      c.translate(0, 8);
+      paintToqueCap(c, 1.15);
+    }),
+  );
+}
+
+export const FARM_COLOR = 0x5aa845;
+
+// A glass greenhouse with a pitched roof, a row of young plants and a red tomato in front.
+export function farmIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-farm', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, FARM_COLOR, (c) => {
+      // The house: glass walls under a pitched roof.
+      c.fillStyle = vGradient(c, -22, 18, [
+        [0, '#e8f8f6'],
+        [1, '#a8d8d4'],
+      ]);
+      c.beginPath();
+      c.moveTo(-26, 18);
+      c.lineTo(-26, -6);
+      c.lineTo(-14, -22);
+      c.lineTo(14, -22);
+      c.lineTo(26, -6);
+      c.lineTo(26, 18);
+      c.closePath();
+      c.fill();
+      outline(c);
+      // Frame bars and the roof line.
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      [-13, 0, 13].forEach((x) => {
+        c.moveTo(x, -22);
+        c.lineTo(x, 18);
+      });
+      c.moveTo(-26, -6);
+      c.lineTo(26, -6);
+      c.stroke();
+      // Sprouts inside.
+      c.fillStyle = '#4a9a38';
+      [-17, -4, 9, 20].forEach((x, i) => {
+        ellipse(c, x, 8 - (i % 2) * 3, 4.2, 6.5);
+        c.fill();
+      });
+      // A bed along the foot, and a tomato in front.
+      c.fillStyle = vGradient(c, 14, 24, [
+        [0, '#9a6a36'],
+        [1, '#6a4418'],
+      ]);
+      roundRect(c, -29, 14, 58, 10, 3);
+      c.fill();
+      outline(c, 1.6);
+      c.fillStyle = radial(c, 12, 14, 1, 11, [
+        [0, '#ff8a6a'],
+        [1, '#c0281c'],
+      ], 9, 11);
+      ellipse(c, 14, 16, 9.5, 9);
+      c.fill();
+      outline(c, 1.6);
+      c.fillStyle = '#3f8a34';
+      ellipse(c, 14, 8.5, 4.5, 1.8);
+      c.fill();
     }),
   );
 }

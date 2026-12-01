@@ -1,6 +1,8 @@
 import {
   autoOrderActive,
   baseIncomePerSecond,
+  classSecondsLeft,
+  schoolGraduated,
   chefOfCity,
   type ChefId,
   dailyRewardReady,
@@ -14,7 +16,7 @@ import {
 // comes back). This module only decides what to send and when; src/game/notifications.ts talks
 // to the system. Few and useful on purpose: a game that nags gets its notifications turned off.
 
-export type NotificationKind = 'lab' | 'offlineFull' | 'rushOver' | 'daily' | 'missYou' | 'pantryEmpty';
+export type NotificationKind = 'lab' | 'offlineFull' | 'rushOver' | 'daily' | 'missYou' | 'pantryEmpty' | 'school';
 
 export interface PlannedNotification {
   kind: NotificationKind;
@@ -95,6 +97,11 @@ export function planNotifications(state: EconomyState, now: number): PlannedNoti
   // The pantry runs dry while the player is away (not with auto-order, which refills it).
   if (state.pantry.stockSeconds > 0 && !autoOrderActive(state)) {
     candidates.push({ kind: 'pantryEmpty', at: now + state.pantry.stockSeconds * SECOND });
+  }
+
+  // A cooking class graduates while the player is away (one that already has is waiting for them).
+  if (state.schoolLevel > 0 && !schoolGraduated(state)) {
+    candidates.push({ kind: 'school', at: now + classSecondsLeft(state) * SECOND });
   }
 
   if (state.rushSeconds > 0) {

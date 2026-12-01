@@ -242,8 +242,9 @@ export function buySavings(state: EconomyState, id: SavingsId): boolean {
 }
 
 // Stars a franchise would award right now.
-export function pendingStars(state: EconomyState): number {
-  return starsForReputation(state.runReputation, starGainMultiplier(state));
+// `bonus` is the franchise bonus ad (ADS.franchiseStarBonus), applied to the multiplier so rounding stays consistent.
+export function pendingStars(state: EconomyState, bonus = 0): number {
+  return starsForReputation(state.runReputation, starGainMultiplier(state) * (1 + bonus));
 }
 
 // A franchise opens once the city's whole menu is unlocked and it would award a star.
@@ -260,8 +261,8 @@ export function startingSectionLevel(state: EconomyState): number {
 // Franchise: sell the restaurant and start over in the next city, keeping the stars, the lab
 // and the perks. `perk` is the franchise perk the player picked (see perkOffers). The city's
 // chef sends the player off with a few chef cards.
-export function prestige(state: EconomyState, perk: PerkId | null = null, now: number = Date.now()): EconomyState {
-  const gained = pendingStars(state);
+export function prestige(state: EconomyState, perk: PerkId | null = null, now: number = Date.now(), starBonus = 0): EconomyState {
+  const gained = pendingStars(state, starBonus);
   const chefs = structuredClone(state.chefs);
   chefs.pool += CHEF.franchiseCards;
   const next = newEconomy(state.stars + gained, state.lifetimeEarnings, state.city + 1);
@@ -270,6 +271,7 @@ export function prestige(state: EconomyState, perk: PerkId | null = null, now: n
   next.rushSeconds = state.rushSeconds;
   next.timeSkipCooldown = state.timeSkipCooldown;
   next.staffCooldown = state.staffCooldown;
+  next.chefCardCooldown = state.chefCardCooldown;
   // The day goes on through a franchise.
   next.dayTime = state.dayTime;
   next.dayIndex = state.dayIndex;

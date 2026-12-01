@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADS,
   CHEF_IDS,
+  PRESTIGE,
   SCHOOL,
   advanceSchool,
   advanceTime,
   buySchoolLevels,
+  canSpeedUpClass,
+  canUseChefCardAd,
+  classSpeedUpSeconds,
+  pendingStars,
+  speedUpClass,
+  useChefCardAd,
   canOpenSchool,
   cardsPerClass,
   classSeconds,
@@ -122,5 +130,93 @@ describe('cooking school', () => {
     const next = prestige(state);
     expect(next.schoolLevel).toBe(0);
     expect(next.schoolProgress).toBe(0);
+  });
+});
+
+describe('class speed-up ad', () => {
+  function running() {
+    const state = ready();
+    state.schoolLevel = 1;
+    return state;
+  }
+
+  it('halves the time left, once per class, and resets when the class is collected', () => {
+    const state = running();
+    const full = classSeconds(1, state.chefs);
+    expect(canSpeedUpClass(state)).toBe(true);
+    expect(classSpeedUpSeconds(state)).toBeCloseTo(full * (1 - ADS.schoolSpeedUpFactor));
+    expect(speedUpClass(state)).toBe(true);
+    expect(classSecondsLeft(state)).toBeCloseTo(full * ADS.schoolSpeedUpFactor);
+    expect(state.schoolSpedUp).toBe(true);
+    expect(speedUpClass(state)).toBe(false);
+    expect(classSecondsLeft(state)).toBeCloseTo(full * ADS.schoolSpeedUpFactor);
+    // The flag survives a save round trip.
+    const loaded = parseSave(serializeSave(createSave(state, 0)))!.economy;
+    expect(loaded.schoolSpedUp).toBe(true);
+    // A graduated class is collected and the next one can be sped up again.
+    advanceSchool(state, full);
+    expect(collectClass(state)).toBeGreaterThan(0);
+    expect(state.schoolSpedUp).toBe(false);
+    expect(canSpeedUpClass(state)).toBe(true);
+  });
+
+  it('is not offered for a closed school, a nearly done class or a graduated one', () => {
+    const closed = ready();
+    expect(canSpeedUpClass(closed)).toBe(false);
+    expect(speedUpClass(closed)).toBe(false);
+    const nearly = running();
+    nearly.schoolProgress = classSeconds(1, nearly.chefs) - ADS.schoolSpeedUpMinSeconds;
+    expect(canSpeedUpClass(nearly)).toBe(false);
+    const done = running();
+    advanceSchool(done, 1e9);
+    expect(canSpeedUpClass(done)).toBe(false);
+  });
+
+  it('starts over with a franchise', () => {
+    const state = running();
+    speedUpClass(state);
+    expect(prestige(state).schoolSpedUp).toBe(false);
+  });
+});
+
+describe('chef card ad', () => {
+  it('only needs the cooldown to be over, and cools down also offline', () => {
+    const state = newEconomy();
+    expect(canUseChefCardAd(state)).toBe(true);
+    const pool = state.chefs.pool;
+    expect(useChefCardAd(state)).toBe(ADS.chefCardCount);
+    expect(state.chefs.pool).toBe(pool + ADS.chefCardCount);
+    expect(state.chefCardCooldown).toBe(ADS.chefCardCooldownSeconds);
+    expect(canUseChefCardAd(state)).toBe(false);
+    expect(useChefCardAd(state)).toBe(0);
+    passTime(state, ADS.chefCardCooldownSeconds - 10);
+    expect(canUseChefCardAd(state)).toBe(false);
+    passTime(state, 10);
+    expect(canUseChefCardAd(state)).toBe(true);
+  });
+
+  it('keeps the cooldown through a franchise and a save', () => {
+    const state = newEconomy();
+    state.city = 1;
+    useChefCardAd(state);
+    passTime(state, 100);
+    const loaded = parseSave(serializeSave(createSave(state, 0)))!.economy;
+    expect(loaded.chefCardCooldown).toBeCloseTo(ADS.chefCardCooldownSeconds - 100);
+    expect(prestige(state).chefCardCooldown).toBeCloseTo(ADS.chefCardCooldownSeconds - 100);
+  });
+});
+
+describe('franchise bonus ad', () => {
+  it('adds a share of the stars gained, rounded like the normal count', () => {
+    const state = newEconomy();
+    state.runReputation = PRESTIGE.starDivisor * 1000;
+    const base = pendingStars(state);
+    expect(base).toBe(10);
+    expect(pendingStars(state, ADS.franchiseStarBonus)).toBe(Math.floor(10 * (1 + ADS.franchiseStarBonus) + 1e-9));
+    const plain = prestige(state);
+    const boosted = prestige(state, null, Date.now(), ADS.franchiseStarBonus);
+    expect(plain.stars).toBe(base);
+    expect(boosted.stars).toBe(pendingStars(state, ADS.franchiseStarBonus));
+    expect(boosted.cityStars[0]).toBe(boosted.stars);
   });
 });

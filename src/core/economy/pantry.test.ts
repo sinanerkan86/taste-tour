@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ADS,
   PANTRY,
+  adRestock,
+  canAdRestock,
   advanceTime,
   autoOrderActive,
   baseIncomePerSecond,
@@ -187,5 +189,34 @@ describe('pantry', () => {
     state.pantry.supplier = PANTRY.autoOrderTier;
     state.pantry.autoOrder = true;
     expect(planNotifications(state, now).some((n) => n.kind === 'pantryEmpty')).toBe(false);
+  });
+});
+
+describe('pantry ad restock', () => {
+  it('is offered only when a restock would cost money, and takes none', () => {
+    const state = opened();
+    // The starter crate is free anyway.
+    expect(canAdRestock(state)).toBe(false);
+    expect(adRestock(state)).toBe(false);
+    restock(state);
+    // Full: nothing to restock.
+    expect(canAdRestock(state)).toBe(false);
+    passTime(state, 1800);
+    expect(restockCost(state)).toBeGreaterThan(0);
+    expect(canAdRestock(state)).toBe(true);
+    state.money = 0;
+    expect(adRestock(state)).toBe(true);
+    expect(state.money).toBe(0);
+    expect(state.pantry.stockSeconds).toBe(pantryCapacity(state));
+    expect(canAdRestock(state)).toBe(false);
+  });
+
+  it('is not offered with a closed pantry or auto-order', () => {
+    expect(canAdRestock(newEconomy())).toBe(false);
+    const state = opened();
+    state.pantry.starterUsed = true;
+    state.pantry.supplier = PANTRY.autoOrderTier;
+    state.pantry.autoOrder = true;
+    expect(canAdRestock(state)).toBe(false);
   });
 });

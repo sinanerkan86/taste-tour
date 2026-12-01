@@ -1,4 +1,4 @@
-import { SCHOOL } from './config';
+import { ADS, SCHOOL } from './config';
 import { levelCost } from './formulas';
 import { MAX_LEVELS_PER_BUY, costScale, planLevels, sectionCostScale, spend, type BuyAmount, type BuyPlan } from './actions';
 import { chefSkillSum, giveChefCards, recruitedChefs, type ChefState } from './chefs';
@@ -82,5 +82,25 @@ export function collectClass(state: EconomyState, doubled = false): number {
   if (!schoolGraduated(state)) return 0;
   const cards = cardsPerClass(state.schoolLevel) * (doubled ? 2 : 1);
   state.schoolProgress = 0;
+  state.schoolSpedUp = false;
   return giveChefCards(state, cards);
+}
+
+// Whether an ad may cut the running class: the school is open, the class has not graduated or been sped up yet, and
+// enough time is left to be worth it.
+export function canSpeedUpClass(state: EconomyState): boolean {
+  return state.schoolLevel > 0 && !state.schoolSpedUp && classSecondsLeft(state) > ADS.schoolSpeedUpMinSeconds;
+}
+
+// Seconds an ad would take off the class.
+export function classSpeedUpSeconds(state: EconomyState): number {
+  return canSpeedUpClass(state) ? classSecondsLeft(state) * (1 - ADS.schoolSpeedUpFactor) : 0;
+}
+
+// The ad reward: cuts the time left on the class (once per class) by moving the class forward.
+export function speedUpClass(state: EconomyState): boolean {
+  if (!canSpeedUpClass(state)) return false;
+  state.schoolProgress += classSpeedUpSeconds(state);
+  state.schoolSpedUp = true;
+  return true;
 }

@@ -116,6 +116,18 @@ export function restock(state: EconomyState): boolean {
   return true;
 }
 
+// Whether an ad may fill the pantry for free: a restock that would cost money (the starter crate is free anyway).
+export function canAdRestock(state: EconomyState): boolean {
+  return canRestock(state) && state.pantry.starterUsed && restockCost(state) > 0;
+}
+
+// The ad reward: fills the pantry without paying. Returns whether it did.
+export function adRestock(state: EconomyState): boolean {
+  if (!canAdRestock(state)) return false;
+  state.pantry.stockSeconds = pantryCapacity(state);
+  return true;
+}
+
 // The next supplier's price (in the city's cost scale); Infinity at the top tier.
 export function supplierUpgradeCost(state: EconomyState): number {
   const next = PANTRY.suppliers[state.pantry.supplier + 1];

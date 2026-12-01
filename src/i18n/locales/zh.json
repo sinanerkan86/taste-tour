@@ -653,5 +653,14 @@
   "shop.cash.desc": "立即获得 {money} 现金。",
   "shop.offer.title": "新城市的礼包！",
   "shop.offer.body": "让你的新餐厅有个强劲的开局。本优惠将在 {time} 后结束。",
-  "shop.later": "稍后"
+  "shop.later": "稍后",
+  "ads.schoolTitle": "加速课程",
+  "ads.schoolBody": "观看一段短广告，让烹饪学校课程的剩余时间减半。每节课一次。",
+  "ads.schoolBodyFree": "让烹饪学校课程的剩余时间减半。每节课一次。",
+  "ads.schoolReward": "-{time}",
+  "banner.schoolSpedUp": "课程时间减半！",
+  "pantry.freeRestock": "免费补货",
+  "chefs.cardAd": "+{count}张卡",
+  "chefs.cardAdWait": "下张免费卡还需{time}",
+  "franchise.adConfirm": "加盟：{stars} ★"
 }

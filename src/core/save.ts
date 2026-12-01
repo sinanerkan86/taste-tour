@@ -98,6 +98,7 @@ export function parseSave(json: string): SaveData | null {
     rushSeconds: Math.max(0, finiteOr(saved.rushSeconds, 0)),
     timeSkipCooldown: Math.max(0, finiteOr(saved.timeSkipCooldown, 0)),
     staffCooldown: Math.max(0, finiteOr(saved.staffCooldown, 0)),
+    chefCardCooldown: Math.max(0, finiteOr(saved.chefCardCooldown, 0)),
     reviewSeconds: Math.max(0, finiteOr(saved.reviewSeconds, 0)),
     lab: fresh.lab,
     perks: fresh.perks,
@@ -122,6 +123,7 @@ export function parseSave(json: string): SaveData | null {
     farmLevel: finiteOr(saved.pantry?.supplier, 0) >= FARM.minSupplierTier ? Math.max(0, Math.floor(finiteOr(saved.farmLevel, 0))) : 0,
     schoolLevel: Math.max(0, Math.floor(finiteOr(saved.schoolLevel, 0))),
     schoolProgress: Math.max(0, finiteOr(saved.schoolProgress, 0)),
+    schoolSpedUp: saved.schoolSpedUp === true,
     franchiseOfferEnds: 0,
     grantedTokens: [],
     wings: finiteOr(saved.parkingLevel, 0) >= 1 ? Math.min(2, Math.max(0, Math.floor(finiteOr(saved.wings, 0)))) : 0,
@@ -146,6 +148,7 @@ export function parseSave(json: string): SaveData | null {
   // The cooking school needs a recruited chef; a class never runs past its length.
   if (recruitedChefs(economy) < SCHOOL.minChefsRecruited) economy.schoolLevel = 0;
   economy.schoolProgress = economy.schoolLevel > 0 ? Math.min(economy.schoolProgress, classSeconds(economy.schoolLevel, economy.chefs)) : 0;
+  if (economy.schoolLevel <= 0) economy.schoolSpedUp = false;
   // Saves from 1.3.0-1.4.x kept cards per chef: they all go into the shared pool.
   const perChef = (saved.chefs as { cards?: Record<string, unknown> } | undefined)?.cards;
   if (typeof perChef === 'object' && perChef !== null) {

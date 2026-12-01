@@ -106,7 +106,14 @@ import {
   buySchoolLevels,
   canOpenSchool,
   cardsPerClass,
+  canSpeedUpClass,
   classSeconds,
+  classSpeedUpSeconds,
+  speedUpClass,
+  canAdRestock,
+  adRestock,
+  canUseChefCardAd,
+  useChefCardAd,
   classShare,
   collectClass,
   schoolGraduated,
@@ -397,6 +404,8 @@ export class RestaurantScene extends Phaser.Scene {
   private chefsBadge!: Phaser.GameObjects.Container;
   private chefsCaption!: Phaser.GameObjects.Text;
   private chefsAttention: boolean | null = null;
+  // Extra star share the franchise bonus ad earned for the franchise being confirmed (0 without it).
+  private franchiseBonus = 0;
   private chefsModal: ChefsModal | null = null;
   private pantryModal: PantryModal | null = null;
   // Seconds until the next auto-order van (only while the game is open and auto-order is on).
@@ -610,6 +619,7 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.buyBakery(),
       () => this.buySchool(),
       () => this.offerSchool(),
+      () => this.offerSchoolSpeedUp(),
       () => this.buyTerrace(),
       () => this.buyRoofBar(),
       () => this.openSavings(),
@@ -696,8 +706,22 @@ export class RestaurantScene extends Phaser.Scene {
       city: this.cityName(this.economy.city + 1),
       starsNow: this.economy.stars,
       starsGained: pendingStars(this.economy),
+      starsWithBonus: pendingStars(this.economy, ADS.franchiseStarBonus),
     };
-    new FranchiseModal(this, offer, UI_DEPTH + 100, () => this.choosePerk());
+    this.franchiseBonus = 0;
+    new FranchiseModal(
+      this,
+      offer,
+      UI_DEPTH + 100,
+      () => this.choosePerk(),
+      // The bonus ad: only if it was watched does the franchise go on, with the extra stars.
+      () =>
+        this.watchAd('franchiseBonus', () => {
+          if (!canFranchise(this.economy)) return;
+          this.franchiseBonus = ADS.franchiseStarBonus;
+          this.choosePerk();
+        }),
+    );
   }
 
   // After confirming a franchise the player picks a perk, then moves on.
@@ -714,7 +738,8 @@ export class RestaurantScene extends Phaser.Scene {
   // Sell the restaurant: save the fresh one in the next city and restart the scene with it.
   private franchise(perk: PerkId | null): void {
     if (!canFranchise(this.economy)) return;
-    this.economy = prestige(this.economy, perk);
+    this.economy = prestige(this.economy, perk, Date.now(), this.franchiseBonus);
+    this.franchiseBonus = 0;
     const save = createSave(this.economy, Date.now(), this.seenHints, this.restaurantName);
     void this.saveGame();
     this.input.enabled = false;
@@ -1292,7 +1317,7 @@ export class RestaurantScene extends Phaser.Scene {
 
   private openChefs(): void {
     if (this.chefsModal?.active) return;
-    this.chefsModal = new ChefsModal(this, () => this.economy, (id) => this.levelUpChef(id), (id) => this.putOnDuty(id), UI_DEPTH + 100);
+    this.chefsModal = new ChefsModal(this, () => this.economy, (id) => this.levelUpChef(id), (id) => this.putOnDuty(id), () => this.watchChefCardAd(), UI_DEPTH + 100);
   }
 
   private levelUpChef(id: ChefId): boolean {
@@ -1303,6 +1328,17 @@ export class RestaurantScene extends Phaser.Scene {
     void this.saveGame();
     this.refreshUi();
     return true;
+  }
+
+  // A free chef card for an ad (then a cooldown). The button in the chef collection is the offer.
+  private watchChefCardAd(): void {
+    if (!canUseChefCardAd(this.economy)) return;
+    void this.watchAd('chefCard', () => {
+      const cards = useChefCardAd(this.economy);
+      if (cards <= 0) return;
+      audio.play('coin');
+      this.note(t('chefs.cardNote', { count: cards }));
+    });
   }
 
   // The player puts a recruited chef in charge of the kitchen.
@@ -1333,7 +1369,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.pantryModal = new PantryModal(
       this,
       () => this.economy,
-      { restock: () => this.restockPantry(), upgrade: () => this.upgradeSupplier(), toggleAuto: () => this.toggleAutoOrder() },
+      { restock: () => this.restockPantry(), adRestock: () => this.watchPantryRestock(), upgrade: () => this.upgradeSupplier(), toggleAuto: () => this.toggleAutoOrder() },
       UI_DEPTH + 100,
     );
   }
@@ -1348,6 +1384,18 @@ export class RestaurantScene extends Phaser.Scene {
     this.note(starter ? t('pantry.starter') : t('pantry.restocked', { time: tDurationShort(PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds) }));
     this.view.deliverPantry();
     this.refreshUi();
+  }
+
+  // A free restock for an ad: the same van and feedback as a paid one.
+  private watchPantryRestock(): void {
+    if (!canAdRestock(this.economy)) return;
+    void this.watchAd('pantryRestock', () => {
+      if (!adRestock(this.economy)) return;
+      this.panel.pulsePantry();
+      audio.play('buy', 0.8);
+      this.note(t('pantry.restocked', { time: tDurationShort(PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds) }));
+      this.view.deliverPantry();
+    });
   }
 
   private upgradeSupplier(): void {
@@ -2445,6 +2493,24 @@ export class RestaurantScene extends Phaser.Scene {
     this.schoolModal = modal;
     modal.once(Phaser.GameObjects.Events.DESTROY, () => {
       if (this.schoolModal === modal) this.schoolModal = null;
+    });
+  }
+
+  // Cooking school: an ad halves the time left on the running class (once per class).
+  private offerSchoolSpeedUp(): void {
+    if (!canSpeedUpClass(this.economy)) return;
+    const offer = {
+      title: t('ads.schoolTitle'),
+      body: adText('ads.schoolBody'),
+      reward: t('ads.schoolReward', { time: tDuration(Math.ceil(classSpeedUpSeconds(this.economy))) }),
+    };
+    new AdOfferModal(this, offer, UI_DEPTH + 100, () => {
+      if (!canSpeedUpClass(this.economy)) return;
+      void this.watchAd('schoolSpeedUp', () => {
+        if (!speedUpClass(this.economy)) return;
+        this.panel.pulseSchool();
+        this.celebrate(t('banner.schoolSpedUp'), PALETTE.success);
+      });
     });
   }
 

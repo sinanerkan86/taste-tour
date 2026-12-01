@@ -26,6 +26,8 @@ import {
   CAFE,
   FARM,
   canOpenSchool,
+  canSpeedUpClass,
+  classSpeedUpSeconds,
   cardsPerClass,
   classSecondsLeft,
   schoolBuyPlan,
@@ -612,6 +614,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     // The cooking school: its buy button, and a tap on the row (collects a graduated class).
     onBuySchool: () => void,
     onTapSchool: () => void,
+    // The speed-up ad on the cooking school row while a class runs.
+    onSpeedUpSchool: () => void,
     onBuyTerrace: () => void,
     onBuyRoofBar: () => void,
     // The Savings row opens a dialog with the three tracks.
@@ -682,7 +686,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.farmRow = new UpgradeRow(scene, rowY(3), onBuyFarm);
     this.cafeRow = new UpgradeRow(scene, rowY(4), onBuyCafe);
     this.bakeryRow = new UpgradeRow(scene, rowY(5), onBuyBakery);
-    this.schoolRow = new UpgradeRow(scene, rowY(6), onBuySchool, undefined, onTapSchool);
+    this.schoolRow = new UpgradeRow(scene, rowY(6), onBuySchool, onSpeedUpSchool, onTapSchool);
     this.terraceRow = new UpgradeRow(scene, rowY(7), onBuyTerrace);
     this.roofBarRow = new UpgradeRow(scene, rowY(8), onBuyRoofBar);
     this.savingsRow = new UpgradeRow(scene, rowY(9), onOpenSavings, undefined, onOpenSavings);
@@ -1429,6 +1433,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
             ? t('row.schoolDone')
             : t('row.schoolClass', { time: tDurationShort(Math.ceil(classSecondsLeft(state))), cards: cardsPerClass(level) }),
       tag: done ? { text: '!', color: PALETTE.success } : null,
+      help: canSpeedUpClass(state) ? t('ads.schoolReward', { time: tDurationShort(Math.ceil(classSpeedUpSeconds(state))) }) : null,
       buttonLabel: formatNumber(cost),
       buttonIcon: true,
       affordable: open && state.money >= cost,

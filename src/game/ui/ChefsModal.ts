@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import {
+  ADS,
   CHEF_IDS,
   FIRST_CHEF_IDS,
   SECOND_CHEF_IDS,
   canLevelUpChef,
+  canUseChefCardAd,
   cardsForNextLevel,
   chefLock,
   chefMaxLevel,
@@ -12,10 +14,11 @@ import {
   type ChefId,
   type EconomyState,
 } from '../../core/economy';
-import { t, type TranslationKey } from '../../i18n';
+import { t, tDurationShort, type TranslationKey } from '../../i18n';
+import { adIcon } from '../ads/AdService';
 import { GAME_WIDTH, PALETTE, toCss } from '../config';
 import { audio } from '../audio';
-import { confetti, sparkle } from '../fx';
+import { confetti, floatingText, sparkle } from '../fx';
 import { CHEF_LOOKS } from '../view/chefLooks';
 import { ART_RES } from '../view/paint';
 import { Person } from '../view/Person';
@@ -32,7 +35,8 @@ const TILE = { width: 452, height: 304, gap: 12 };
 const ROW_LABEL = 46;
 const ROW_HEIGHT = ROW_LABEL + TILE.height + 22;
 // The card pool counter under the info text, then the scrolling list of cities.
-const POOL = { y: 248, width: 520, height: 64 };
+const POOL = { y: 248, width: 480, height: 64, shift: 190 };
+const CARD_AD = { width: 250, height: 64 };
 const LIST_TOP = 300;
 const LIST_BOTTOM = CARD_HEIGHT - 150;
 const TEXT_X = 186;
@@ -81,6 +85,7 @@ function silhouette(object: Phaser.GameObjects.GameObject): void {
 export class ChefsModal extends Phaser.GameObjects.Container {
   private readonly tiles: ChefTile[] = [];
   private readonly poolText: Phaser.GameObjects.Text;
+  private readonly cardAdButton: Button;
   private readonly fxDepth: number;
   // The rows live in one container that moves up as the list scrolls; a mask clips it to the list's band.
   private readonly rowsBox: Phaser.GameObjects.Container;
@@ -99,6 +104,8 @@ export class ChefsModal extends Phaser.GameObjects.Container {
     private readonly onLevelUp: (id: ChefId) => boolean,
     // Puts a recruited chef on duty in the kitchen; returns whether it changed.
     private readonly onDuty: (id: ChefId) => boolean,
+    // The free chef card ad (the scene plays the ad and grants the card).
+    private readonly onCardAd: () => void,
     depth: number,
   ) {
     super(scene, 0, 0);
@@ -111,10 +118,13 @@ export class ChefsModal extends Phaser.GameObjects.Container {
 
     // How many cards there are to spend.
     const poolY = top + POOL.y;
-    const pill = scene.add.image(cx, poolY, counterPill(scene, POOL.width, POOL.height)).setScale(1 / ART_RES);
-    const poolIcon = scene.add.image(cx - POOL.width / 2 + 10, poolY - 2, chefCardIcon(scene)).setScale(0.9 / ART_RES);
-    this.poolText = scene.add.text(cx + 16, poolY - 2, '', outlined(34)).setOrigin(0.5);
-    children.push(pill, poolIcon, this.poolText);
+    // The pill sits left of centre to leave room for the free card ad button on its right.
+    const poolX = cx - POOL.shift;
+    const pill = scene.add.image(poolX, poolY, counterPill(scene, POOL.width, POOL.height)).setScale(1 / ART_RES);
+    const poolIcon = scene.add.image(poolX - POOL.width / 2 + 10, poolY - 2, chefCardIcon(scene)).setScale(0.9 / ART_RES);
+    this.poolText = scene.add.text(poolX + 16, poolY - 2, '', outlined(34)).setOrigin(0.5);
+    this.cardAdButton = new Button(scene, poolX + POOL.width / 2 + 24 + CARD_AD.width / 2, poolY, CARD_AD.width, CARD_AD.height, () => this.pressCardAd(), adIcon());
+    children.push(pill, poolIcon, this.poolText, this.cardAdButton);
 
     // One row per city: the first chef on the left, the second on the right.
     const gridWidth = 2 * TILE.width + TILE.gap;
@@ -205,6 +215,15 @@ export class ChefsModal extends Phaser.GameObjects.Container {
     return { id, container, bg, glow, person, dark: true, name, city, stars, skill, button, max, dutyButton, dutyTag };
   }
 
+  private pressCardAd(): void {
+    const state = this.economy();
+    if (canUseChefCardAd(state)) {
+      this.onCardAd();
+      return;
+    }
+    floatingText(this.scene, this.cardAdButton.x, this.cardAdButton.y + 60, t('chefs.cardAdWait', { time: tDurationShort(Math.ceil(state.chefCardCooldown)) }), PALETTE.cream, 30, this.fxDepth);
+  }
+
   // Whether a press at the screen point is inside the list's band (taps outside it belong to the card).
   private inList(y: number): boolean {
     return y >= this.top + LIST_TOP && y <= this.top + LIST_BOTTOM;
@@ -214,6 +233,10 @@ export class ChefsModal extends Phaser.GameObjects.Container {
     if (!this.active) return;
     const state = this.economy();
     this.poolText.setText(t('chefs.pool', { count: state.chefs.pool }));
+    // The free card ad: "+1 card", or the time left while it cools down (greyed out).
+    const cardReady = canUseChefCardAd(state);
+    this.cardAdButton.setLabel(cardReady ? t('chefs.cardAd', { count: ADS.chefCardCount }) : tDurationShort(Math.ceil(state.chefCardCooldown)), cardReady && adIcon() !== undefined);
+    this.cardAdButton.setButtonStyle(cardReady ? BUTTON_STYLES.toggle : BUTTON_STYLES.disabled, cardReady);
     for (const tile of this.tiles) {
       const { id } = tile;
       const level = state.chefs.levels[id];

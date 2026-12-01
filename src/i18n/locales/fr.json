@@ -653,5 +653,14 @@
   "shop.cash.desc": "{money} d'argent tout de suite.",
   "shop.offer.title": "Un kit pour votre nouvelle ville !",
   "shop.offer.body": "Démarrez en force dans votre nouveau restaurant. Cette offre se termine dans {time}.",
-  "shop.later": "Plus tard"
+  "shop.later": "Plus tard",
+  "ads.schoolTitle": "Accélérer le cours",
+  "ads.schoolBody": "Regardez une courte pub pour réduire de moitié le temps restant du cours de cuisine. Une fois par cours.",
+  "ads.schoolBodyFree": "Réduisez de moitié le temps restant du cours de cuisine. Une fois par cours.",
+  "ads.schoolReward": "-{time}",
+  "banner.schoolSpedUp": "Durée du cours divisée par deux !",
+  "pantry.freeRestock": "Stock gratuit",
+  "chefs.cardAd": "+{count} carte",
+  "chefs.cardAdWait": "Prochaine carte gratuite dans {time}",
+  "franchise.adConfirm": "Franchise : {stars} ★"
 }

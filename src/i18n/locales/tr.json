@@ -653,5 +653,14 @@
   "shop.cash.desc": "Şimdi {money} nakit.",
   "shop.offer.title": "Yeni şehrin için bir paket!",
   "shop.offer.body": "Yeni restoranında güçlü başla. Bu teklif {time} sonra biter.",
-  "shop.later": "Sonra"
+  "shop.later": "Sonra",
+  "ads.schoolTitle": "Dersi hızlandır",
+  "ads.schoolBody": "Kısa bir reklam izleyerek aşçılık okulundaki dersin kalan süresini yarıya indir. Her derste bir kez.",
+  "ads.schoolBodyFree": "Aşçılık okulundaki dersin kalan süresini yarıya indir. Her derste bir kez.",
+  "ads.schoolReward": "-{time}",
+  "banner.schoolSpedUp": "Ders süresi yarıya indi!",
+  "pantry.freeRestock": "Bedava stok",
+  "chefs.cardAd": "+{count} kart",
+  "chefs.cardAdWait": "Sıradaki bedava kart: {time}",
+  "franchise.adConfirm": "Franchise: {stars} ★"
 }

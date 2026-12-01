@@ -1,18 +1,23 @@
 import Phaser from 'phaser';
 import { PRESTIGE } from '../../core/economy';
 import { t } from '../../i18n';
+import { adIcon } from '../ads/AdService';
 import { PALETTE } from '../config';
 import { BUTTON_STYLES, Button } from './Button';
 import { createModalCard, modalText } from './modalCard';
 
 const CARD_WIDTH = 900;
 const CARD_HEIGHT = 900;
+// The card grows by this much to make room for the bonus ad button.
+const AD_EXTRA = 130;
 
 export interface FranchiseOffer {
   // Localized name of the next city.
   city: string;
   starsNow: number;
   starsGained: number;
+  // Stars with the franchise bonus ad.
+  starsWithBonus: number;
 }
 
 function bonusPercent(stars: number): number {
@@ -21,9 +26,16 @@ function bonusPercent(stars: number): number {
 
 // Asks the player to confirm selling the restaurant and moving to the next city.
 export class FranchiseModal extends Phaser.GameObjects.Container {
-  constructor(scene: Phaser.Scene, offer: FranchiseOffer, depth: number, onConfirm: () => void) {
+  constructor(scene: Phaser.Scene, offer: FranchiseOffer, depth: number,
+    onConfirm: () => void,
+    // Plays the bonus ad; resolves whether the reward was granted (the scene then continues the franchise).
+    onAdConfirm: () => Promise<boolean>,
+  ) {
     super(scene, 0, 0);
-    const card = createModalCard(scene, CARD_WIDTH, CARD_HEIGHT, t('franchise.title'));
+    // The bonus ad is only offered when the extra stars round to at least one more star.
+    const withAd = offer.starsWithBonus > offer.starsGained;
+    const height = CARD_HEIGHT + (withAd ? AD_EXTRA : 0);
+    const card = createModalCard(scene, CARD_WIDTH, height, t('franchise.title'));
     const { cx, top } = card;
     const text = (y: number, value: string, size: number, color: number, bold = false) =>
       modalText(scene, card, CARD_WIDTH, y, value, size, color, bold);
@@ -41,15 +53,34 @@ export class FranchiseModal extends Phaser.GameObjects.Container {
     const reset = text(top + 530, t('franchise.reset'), 28, PALETTE.muted);
     const perk = text(top + 600, t('franchise.perk'), 32, PALETTE.tileBlue, true);
 
-    const confirm = new Button(scene, cx, top + CARD_HEIGHT - 200, 520, 120, () => {
+    let waiting = false;
+    const adConfirm = new Button(
+      scene,
+      cx,
+      top + height - 330,
+      620,
+      120,
+      () => {
+        if (waiting) return;
+        waiting = true;
+        void onAdConfirm().then((granted) => {
+          waiting = false;
+          if (granted && this.active) this.destroy();
+        });
+      },
+      adIcon(),
+    );
+    if (!withAd) adConfirm.destroy();
+    adConfirm.setLabel(t('franchise.adConfirm', { stars: offer.starsWithBonus })).setButtonStyle(BUTTON_STYLES.go);
+    const confirm = new Button(scene, cx, top + height - 200, 520, 120, () => {
       this.destroy();
       onConfirm();
     });
     confirm.setLabel(t('franchise.confirm', { city: offer.city })).setButtonStyle(BUTTON_STYLES.buy);
-    const cancel = new Button(scene, cx, top + CARD_HEIGHT - 75, 360, 90, () => this.destroy());
+    const cancel = new Button(scene, cx, top + height - 75, 360, 90, () => this.destroy());
     cancel.setLabel(t('franchise.cancel')).setButtonStyle(BUTTON_STYLES.disabled, true);
 
-    this.add([...card.objects, body, star, stars, bonus, reset, perk, confirm, cancel]);
+    this.add([...card.objects, body, star, stars, bonus, reset, perk, ...(withAd ? [adConfirm] : []), confirm, cancel]);
     this.setDepth(depth);
     scene.add.existing(this);
 

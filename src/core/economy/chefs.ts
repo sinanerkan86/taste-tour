@@ -1,4 +1,4 @@
-import { CHEF, CHEFS, CHEF_IDS, FIRST_CHEF_IDS, SECOND_CHEF_IDS, type ChefId, type ChefSkill, type FirstChefId } from './config';
+import { ADS, CHEF, CHEFS, CHEF_IDS, FIRST_CHEF_IDS, SECOND_CHEF_IDS, type ChefId, type ChefSkill, type FirstChefId } from './config';
 import type { EconomyState } from './state';
 
 // Chef collection (GDD 6f): one famous chef per city of the tour. Chef cards come from playing
@@ -118,6 +118,18 @@ export function giveChefCards(state: EconomyState, count: number): number {
   const cards = Math.max(0, Math.floor(count));
   state.chefs.pool += cards;
   return cards;
+}
+
+// Whether the free chef card ad is on offer: only the cooldown matters (the button lives in the chef dialog).
+export function canUseChefCardAd(state: EconomyState): boolean {
+  return state.chefCardCooldown <= 0;
+}
+
+// The ad reward: chef cards to the pool and the cooldown starts. Returns the cards given (0 if refused).
+export function useChefCardAd(state: EconomyState): number {
+  if (!canUseChefCardAd(state)) return 0;
+  state.chefCardCooldown = ADS.chefCardCooldownSeconds;
+  return giveChefCards(state, ADS.chefCardCount);
 }
 
 // True when some chef can be recruited or leveled up (the red "!" on the chefs button).

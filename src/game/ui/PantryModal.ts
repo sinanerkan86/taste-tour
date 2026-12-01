@@ -3,6 +3,7 @@ import {
   PANTRY,
   autoOrderActive,
   canAutoOrder,
+  canAdRestock,
   canRestock,
   cityConfig,
   farmFreshBonus,
@@ -18,6 +19,7 @@ import {
 } from '../../core/economy';
 import { formatNumber } from '../../core/format';
 import { t, tDurationShort, type TranslationKey } from '../../i18n';
+import { adIcon } from '../ads/AdService';
 import { PALETTE } from '../config';
 import { ART_RES } from '../view/paint';
 import { BUTTON_STYLES, Button } from './Button';
@@ -39,6 +41,8 @@ const LOOKS = {
 export interface PantryActions {
   // Each returns whether it did something (the scene celebrates and saves).
   restock(): void;
+  // The ad button: fills the pantry for free (the scene plays the ad).
+  adRestock(): void;
   upgrade(): void;
   toggleAuto(): void;
 }
@@ -51,6 +55,8 @@ export class PantryModal extends Phaser.GameObjects.Container {
   private readonly effectText: Phaser.GameObjects.Text;
   private readonly farmText: Phaser.GameObjects.Text;
   private readonly restockButton: Button;
+  private readonly adRestockButton: Button;
+  private readonly stockY: number;
   private readonly supplierText: Phaser.GameObjects.Text;
   private readonly supplierDetail: Phaser.GameObjects.Text;
   private readonly nextText: Phaser.GameObjects.Text;
@@ -98,9 +104,13 @@ export class PantryModal extends Phaser.GameObjects.Container {
     this.effectText = scene.add.text(left + 175, stockY + 118, '', { ...plain(26, PALETTE.muted), wordWrap: wrapStyle(BAR.width + 40) }).setOrigin(0, 0);
     this.restockButton = new Button(scene, left + PANEL.width - BUTTON.width / 2 - 24, stockY + 90, BUTTON.width, BUTTON.height, () => this.actions.restock(), 'coin');
     this.restockButton.sound = 'buy';
+    this.stockY = stockY;
+    // The free restock for an ad sits under the paid one; the two share the stock card's right side while it is on offer.
+    this.adRestockButton = new Button(scene, left + PANEL.width - BUTTON.width / 2 - 24, stockY + 150, BUTTON.width, 70, () => this.actions.adRestock(), adIcon());
+    this.adRestockButton.setButtonStyle(BUTTON_STYLES.toggle, true).setVisible(false);
     // The urban farm's share of the fresh bonus, in the gap under the stock card (shown once the farm is open).
     this.farmText = scene.add.text(cx, stockY + 218, '', plain(26, PALETTE.success, true)).setOrigin(0.5);
-    children.push(this.stockText, this.stockBar, this.effectText, this.restockButton, this.farmText);
+    children.push(this.stockText, this.stockBar, this.effectText, this.restockButton, this.adRestockButton, this.farmText);
 
     // Supplier card.
     const supplierY = top + 580;
@@ -163,6 +173,10 @@ export class PantryModal extends Phaser.GameObjects.Container {
     const cost = restockCost(state);
     this.restockButton.setLabel(!can ? t('pantry.full') : cost <= 0 ? t('pantry.free') : formatNumber(cost), can && cost > 0);
     this.restockButton.setButtonStyle(can && state.money >= cost ? BUTTON_STYLES.buy : BUTTON_STYLES.disabled, can && state.money >= cost);
+    const adOffer = canAdRestock(state);
+    this.adRestockButton.setVisible(adOffer);
+    if (adOffer) this.adRestockButton.setLabel(t('pantry.freeRestock'), adIcon() !== undefined);
+    this.restockButton.y = this.stockY + (adOffer ? 48 : 90);
 
     const supplier = supplierOf(state);
     this.supplierText.setText(t(`supplier.${state.pantry.supplier}` as TranslationKey));

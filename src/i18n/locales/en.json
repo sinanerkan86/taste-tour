@@ -653,5 +653,14 @@
   "shop.cash.desc": "{money} cash right now.",
   "shop.offer.title": "A kit for your new city!",
   "shop.offer.body": "Start strong in your new restaurant. This offer ends in {time}.",
-  "shop.later": "Later"
+  "shop.later": "Later",
+  "ads.schoolTitle": "Speed up class",
+  "ads.schoolBody": "Watch a short ad to cut the time left on the cooking class in half. Works once per class.",
+  "ads.schoolBodyFree": "Cut the time left on the cooking class in half. Works once per class.",
+  "ads.schoolReward": "-{time}",
+  "banner.schoolSpedUp": "Class time halved!",
+  "pantry.freeRestock": "Free restock",
+  "chefs.cardAd": "+{count} card",
+  "chefs.cardAdWait": "Next free card in {time}",
+  "franchise.adConfirm": "Franchise: {stars} ★"
 }

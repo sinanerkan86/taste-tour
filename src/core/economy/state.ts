@@ -29,6 +29,8 @@ export interface EconomyState {
   timeSkipCooldown: number;
   // Seconds until the staff help ad is offered again.
   staffCooldown: number;
+  // Seconds until the free chef card ad is offered again.
+  chefCardCooldown: number;
   // Seconds left of a food critic's good review (income boost). It belongs to this restaurant.
   reviewSeconds: number;
   // Kitchen Lab research and franchise perks: permanent, they survive franchises.
@@ -71,6 +73,8 @@ export interface EconomyState {
   // Purchase tokens of the consumables already paid out (the most recent ones; see shop.ts).
   grantedTokens: string[];
   schoolProgress: number;
+  // Whether the running class already got the speed-up ad (once per class); starts over with a franchise.
+  schoolSpedUp: boolean;
   // Parking wings owned (0, 1 = left, 2 = left and right); starts over with a franchise.
   wings: number;
   // Seconds into the restaurant's day (see day.ts); it only runs while the game is open and survives franchises.
@@ -98,6 +102,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     rushSeconds: 0,
     timeSkipCooldown: 0,
     staffCooldown: 0,
+    chefCardCooldown: 0,
     reviewSeconds: 0,
     lab: newLab(),
     perks: newPerks(),
@@ -121,6 +126,7 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     franchiseOfferEnds: 0,
     grantedTokens: [],
     schoolProgress: 0,
+    schoolSpedUp: false,
     wings: 0,
     dayTime: 0,
     dayIndex: 0,
@@ -415,6 +421,7 @@ export function passTime(state: EconomyState, seconds: number): void {
   state.reviewSeconds = Math.max(0, state.reviewSeconds - seconds);
   state.timeSkipCooldown = Math.max(0, state.timeSkipCooldown - seconds);
   state.staffCooldown = Math.max(0, state.staffCooldown - seconds);
+  state.chefCardCooldown = Math.max(0, state.chefCardCooldown - seconds);
   for (const slot of state.lab.slots) slot.remaining = Math.max(0, slot.remaining - seconds);
 }
 

@@ -448,6 +448,15 @@ export const ADS = {
   // the button blinked in and out, so now it stays until it is used.
   staffHelpSeconds: 20 * 60,
   staffHelpCooldownSeconds: 15 * 60,
+  // Cooking school: an ad cuts the time left on the running class by this factor, once per class,
+  // and only while more than the minimum is left.
+  schoolSpeedUpFactor: 0.5,
+  schoolSpeedUpMinSeconds: 5 * 60,
+  // Chef card: an ad gives this many cards, then waits for the cooldown.
+  chefCardCount: 1,
+  chefCardCooldownSeconds: 3 * 60 * 60,
+  // Franchise bonus: an ad adds this share to the stars gained by franchising.
+  franchiseStarBonus: 0.25,
 };
 
 // Scene events: something happens every few minutes of play (see events.ts and GDD 6e).

@@ -226,7 +226,8 @@ import type { WorldMapData } from './WorldMapScene';
 import { SettingsModal } from '../ui/SettingsModal';
 import { NameModal } from '../ui/NameModal';
 import { DEFAULT_NAME } from '../../core/restaurantName';
-import { chefHatIcon, dishIcon, gearIcon, giftIcon, globeIcon, shopIcon } from '../ui/icons';
+import { addDevMoneyButton } from '../ui/DevMoneyButton'; // TEMP dev money button: remove before release
+import { chefHatIcon,dishIcon, gearIcon, giftIcon, globeIcon, shopIcon } from '../ui/icons';
 import { counterPill, glossyButton, outlined, paintHudAwning } from '../ui/style';
 import { ROOM_MARGIN, RoomCamera } from '../view/RoomCamera';
 import { cityTheme } from '../view/themes';
@@ -671,6 +672,8 @@ export class RestaurantScene extends Phaser.Scene {
     this.applyUnlockVisibility();
     this.layout();
     this.refreshUi();
+    // TEMP dev money button: remove before release
+    addDevMoneyButton(this, this.economy, UI_DEPTH, () => { this.refreshUi(); void this.saveGame(); });
 
     this.setUpSaving();
     void this.syncPurchases();

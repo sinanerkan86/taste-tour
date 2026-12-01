@@ -97,6 +97,8 @@ const AMOUNT_WIDTH = 150;
 const PROGRESS_BAR = { width: 360, height: 18 };
 
 export type Tab = 'restaurant' | 'menu' | 'lab' | 'expand';
+// Tabs the unlock ladder can hold back.
+export type LockableTab = 'lab' | 'expand';
 const TABS: Tab[] = ['restaurant', 'menu', 'lab', 'expand'];
 // A part of the restaurant the player tapped in the scene: its upgrade rows open in the drawer.
 export type Spot = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe' | 'bakery';
@@ -512,6 +514,12 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   private mode: Mode = { kind: 'closed' };
   private screenHeight = 0;
   onTabChange: ((tab: Tab) => void) | null = null;
+  // Called when a locked tab is pressed (it does not open).
+  onLockedTab: ((tab: LockableTab) => void) | null = null;
+  // Tabs still locked by the unlock ladder: they stay in place but look disabled and do not open.
+  private readonly lockedTabs: Record<LockableTab, boolean> = { lab: false, expand: false };
+  private readonly tabLocks: Record<LockableTab, Phaser.GameObjects.Image>;
+  private amountUnlocked = true;
   // Called while the drawer slides, with its top edge in screen pixels.
   onMove: ((top: number) => void) | null = null;
   // Called when the drawer closes or another spot opens.
@@ -593,6 +601,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.amountButton = new Button(scene, GAME_WIDTH - MARGIN - AMOUNT_WIDTH / 2, tabY, AMOUNT_WIDTH, TAB_HEIGHT, () => this.cycleAmount());
     this.amountButton.setButtonStyle(BUTTON_STYLES.toggle);
     this.showAmount();
+    // A small padlock on the corner of a locked tab.
+    const makeLock = (tabIndex: number) =>
+      scene.add.image(tabX(tabIndex) + tabWidth / 2 - 24, tabY - TAB_HEIGHT / 2 + 16, lockIcon(scene)).setScale(1 / ART_RES).setVisible(false);
+    this.tabLocks = { lab: makeLock(2), expand: makeLock(3) };
     // A red "!" on the Lab tab when a project is done or a lab stands idle.
     const dot = scene.add.circle(0, 0, 22, PALETTE.pomegranate).setStrokeStyle(4, 0xffffff);
     const mark = scene.add.text(0, -2, '!', outlined(30)).setOrigin(0.5);
@@ -615,7 +627,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     grip.lineStyle(6, 0xb0763c, 1).beginPath().moveTo(-18, -9).lineTo(0, 3).lineTo(18, -9).strokePath();
     this.handle = scene.add.container(GAME_WIDTH / 2, -6, [grip]).setSize(220, 70).setVisible(false);
     this.handle.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.close());
-    this.add([...TABS.map((tab) => this.tabButtons[tab]), this.amountButton, this.labBadge, this.hintDots.restaurant, this.hintDots.menu, this.hintDots.expand, this.handle]);
+    this.add([...TABS.map((tab) => this.tabButtons[tab]), this.amountButton, this.tabLocks.lab, this.tabLocks.expand, this.labBadge, this.hintDots.restaurant, this.hintDots.menu, this.hintDots.expand, this.handle]);
 
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
     this.sectionRows = SECTION_IDS.map(
@@ -713,6 +725,12 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   }
 
   private toggleTab(tab: Tab): void {
+    if (tab === 'lab' || tab === 'expand') {
+      if (this.lockedTabs[tab]) {
+        this.onLockedTab?.(tab);
+        return;
+      }
+    }
     if (this.mode.kind === 'tab' && this.mode.tab === tab) this.close();
     else this.showTab(tab);
   }
@@ -809,10 +827,63 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.labRows[RESEARCH_IDS.indexOf(id)].pulse();
   }
 
-  // Screen position of the upper part of the Lab tab, for the first-time cue (the hand hangs below it).
-  get labTabPosition(): { x: number; y: number } {
-    const tab = this.tabButtons.lab;
-    return { x: tab.x, y: this.y + tab.y - TAB_HEIGHT / 4 };
+  // Locks or unlocks a tab of the unlock ladder (see core/unlocks). A tab that locks while open closes the drawer.
+  setTabLocked(tab: LockableTab, locked: boolean): void {
+    this.lockedTabs[tab] = locked;
+    if (locked && this.mode.kind === 'tab' && this.mode.tab === tab) this.close();
+    this.applyMode();
+    if (this.lastState) this.refresh(this.lastState);
+  }
+
+  isTabLocked(tab: LockableTab): boolean {
+    return this.lockedTabs[tab];
+  }
+
+  // The buy-amount button stays hidden until the player has levels worth buying in bulk (the saved setting is kept).
+  setAmountUnlocked(on: boolean): void {
+    this.amountUnlocked = on;
+    this.applyMode();
+  }
+
+  // Screen position of a section row's buy button (the row must be on screen), for the first-run guide.
+  sectionButtonPosition(id: SectionId): { x: number; y: number } {
+    const row = this.sectionRows[SECTION_IDS.indexOf(id)];
+    return { x: row.x + row.button.x, y: this.y + row.y + row.button.y - 8 };
+  }
+
+  // Screen position of the upper part of a tab, for the first-time cues (the hand hangs below it).
+  tabPosition(tab: Tab): { x: number; y: number } {
+    const button = this.tabButtons[tab];
+    return { x: button.x, y: this.y + button.y - TAB_HEIGHT / 4 };
+  }
+
+  get amountPosition(): { x: number; y: number } {
+    return { x: this.amountButton.x, y: this.y + this.amountButton.y - TAB_HEIGHT / 4 };
+  }
+
+  // The tab whose full list is open, if any.
+  get openTab(): Tab | null {
+    return this.mode.kind === 'tab' ? this.mode.tab : null;
+  }
+
+  // Whether a section's row is on screen (a section spot or the Restaurant tab is open).
+  isSectionRowShown(id: SectionId): boolean {
+    return this.sectionRows[SECTION_IDS.indexOf(id)].visible;
+  }
+
+  // A pop when the unlock ladder reveals a tab or the amount button.
+  popTab(tab: Tab): void {
+    this.pop(this.tabButtons[tab]);
+  }
+
+  popAmount(): void {
+    this.pop(this.amountButton);
+  }
+
+  private pop(target: Phaser.GameObjects.Container): void {
+    this.scene.tweens.killTweensOf(target);
+    target.setScale(0);
+    this.scene.tweens.add({ targets: target, scale: 1, duration: 350, ease: 'Back.easeOut' });
   }
 
   // Opens the whole list of a tab.
@@ -843,7 +914,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const open = this.mode.kind === 'tab' ? this.mode.tab : null;
     const h = this.hints;
     const restaurant = SECTION_IDS.some((id) => h.has(id)) || h.has('delivery') || h.has('safe');
-    const expand = h.has('parking') || h.has('valet') || h.has('wing') || h.has('cafe') || h.has('bakery') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id));
+    const expand = !this.lockedTabs.expand && (h.has('parking') || h.has('valet') || h.has('wing') || h.has('cafe') || h.has('bakery') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id)));
     this.hintDots.restaurant.setVisible(restaurant && open !== 'restaurant');
     this.hintDots.menu.setVisible(h.has('pantry') && open !== 'menu');
     this.hintDots.expand.setVisible(expand && open !== 'expand');
@@ -869,17 +940,21 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     else if (mode.kind === 'spot') shown = this.spotRows(mode.spot);
     shown.forEach((row, i) => row.setVisible(true).setY(rowY(i)));
     this.labInfo.setVisible(tab === 'lab');
-    this.amountButton.setVisible(tab !== 'lab');
+    this.amountButton.setVisible(tab !== 'lab' && this.amountUnlocked);
     this.handle.setVisible(mode.kind !== 'closed');
     this.refreshHintDots();
     for (const id of TABS) {
       this.tabButtons[id].setButtonStyle(tab === id ? BUTTON_STYLES.primary : BUTTON_STYLES.disabled);
+      const locked = (id === 'lab' || id === 'expand') && this.lockedTabs[id];
+      this.tabButtons[id].setAlpha(locked ? 0.5 : 1);
+      if (id === 'lab' || id === 'expand') this.tabLocks[id].setVisible(locked);
     }
+    this.labBadge.setVisible(!this.lockedTabs.lab && !!this.lastState && labNeedsAttention(this.lastState));
   }
 
   refresh(state: EconomyState): void {
     this.lastState = state;
-    this.labBadge.setVisible(labNeedsAttention(state));
+    this.labBadge.setVisible(!this.lockedTabs.lab && labNeedsAttention(state));
     const mode = this.mode;
     if (mode.kind === 'spot') {
       if (mode.spot === 'parking' || mode.spot === 'busStop' || mode.spot === 'terrace' || mode.spot === 'hub' || mode.spot === 'cafe' || mode.spot === 'bakery') this.refreshExpand(state);

@@ -117,6 +117,18 @@ export function fireworksShow(scene: Phaser.Scene, depth: number, onBurst: () =>
   scene.time.delayedCall(CONFETTI_RAIN_MS + CONFETTI_RAIN_LIFE_MS + 200, () => rain.destroy());
 }
 
+// When the last banner or floating note finishes: cues wait for it so two lines of text never show at once.
+let textEndsAt = 0;
+const TEXT_MARGIN_MS = 300;
+
+function holdText(ms: number): void {
+  textEndsAt = Math.max(textEndsAt, performance.now() + ms + TEXT_MARGIN_MS);
+}
+
+export function textBusy(): boolean {
+  return performance.now() < textEndsAt;
+}
+
 export function floatingText(
   scene: Phaser.Scene,
   x: number,
@@ -126,6 +138,7 @@ export function floatingText(
   size = 42,
   depth = FX_DEPTH,
 ): void {
+  holdText(900);
   const label = scene.add
     .text(x, y, text, outlined(size, { color }))
     .setOrigin(0.5)
@@ -145,6 +158,7 @@ let activeBanner: Phaser.GameObjects.Container | null = null;
 
 export function banner(scene: Phaser.Scene, y: number, text: string, color: number = PALETTE.pomegranate, depth = FX_DEPTH + 1): void {
   activeBanner?.destroy();
+  holdText(1930);
   const label = scene.add.text(0, -4, text, outlined(54)).setOrigin(0.5);
   const width = Math.round(Math.min(label.width + 110, GAME_WIDTH - 40));
   label.setScale(Math.min(1, (width - 80) / label.width));

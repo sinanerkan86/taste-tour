@@ -571,5 +571,17 @@
   "name.save": "保存",
   "name.suggestions": "金汤匙餐厅|街角小桌|开心盘子|阳光小馆|暖炉厨房|盐与胡椒|小小盛宴|藏红花屋|美味环游|快乐餐桌",
   "settings.name": "餐厅名称",
-  "banner.restaurantOpen": "{name}开张啦！"
+  "banner.restaurantOpen": "{name}开张啦！",
+  "guide.busiest": "最忙的地方，点它！",
+  "guide.upgrade": "升级，服务更快",
+  "guide.dish": "新菜品已就绪！",
+  "guide.night": "已打烊：打扫至 09:00",
+  "unlock.lockedTab": "解锁：{dish}",
+  "unlock.daily.caption": "每日礼物",
+  "unlock.expand.caption": "向外扩张",
+  "unlock.buyAmount.caption": "一次买多级",
+  "unlock.rush.caption": "看广告收入翻倍",
+  "unlock.lab.caption": "研究提升一切",
+  "unlock.chefs.caption": "招募明星厨师",
+  "unlock.shop.caption": "特别优惠"
 }

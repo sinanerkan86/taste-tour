@@ -5,6 +5,15 @@ import type { EconomyState } from './state';
 // Kitchen Lab: research runs on real time (passTime counts it down, also while the game is
 // closed) and a finished project waits in its slot until the player collects it.
 
+// The lab opens with the third dish (and is open for anyone past the first city). The Lab tab's unlock and the daily
+// tasks both use this. Counted inline: goals.ts (menuSize) sits further up the import chain.
+const LAB_MENU_SIZE = 3;
+
+export function labOpen(state: EconomyState): boolean {
+  if (state.city > 0 || state.stars > 0) return true;
+  return state.dishLevels.filter((level) => level > 0).length >= LAB_MENU_SIZE;
+}
+
 export function researchMaxed(state: EconomyState, id: ResearchId): boolean {
   return state.lab.levels[id] >= researchMaxLevel(id);
 }

@@ -145,6 +145,7 @@ import {
 } from '../../core/economy';
 import { ART_RES } from '../view/paint';
 import { formatNumber } from '../../core/format';
+import { UNLOCK_IDS, dueUnlocks, hasUnlockKeys, unlockKey, unlockRequirement, unlockedFrom, type UnlockId } from '../../core/unlocks';
 import { createSave, offlineReward, type OfflineReward, type SaveData } from '../../core/save';
 import { t, tDuration, tDurationShort, type TranslationKey } from '../../i18n';
 import { adPolicy, adText, showRewardedAd, type AdPlacement } from '../ads/AdService';
@@ -161,7 +162,7 @@ import { noteBubbleTexture } from '../view/buskerNotes';
 import { dropBubbleTexture } from '../view/rainArt';
 import type { Person } from '../view/Person';
 import { FONT, GAME_WIDTH, PALETTE, toCss } from '../config';
-import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, confetti, fireworksShow, floatingText, sparkle } from '../fx';
+import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, textBusy, confetti, fireworksShow, floatingText, sparkle } from '../fx';
 import { notifications } from '../notifications';
 import { saves } from '../persistence';
 import { AdOfferModal } from '../ui/AdOfferModal';
@@ -232,7 +233,15 @@ const BOTTLENECK_HINT = 'bottleneck';
 // The naming dialog opens this long after the scene is up (the loading screen fades out meanwhile).
 const NAME_DIALOG_DELAY_MS = 700;
 const FRANCHISE_FADE_MS = 600;
-const LAB_HINT = 'lab';
+// First-run guide steps and the unlock cues sit above the HUD but below dialogs.
+const CUE_DEPTH = UI_DEPTH + 50;
+const GUIDE_UPGRADE = 'guide:upgrade';
+const GUIDE_DISH = 'guide:dish';
+const GUIDE_NIGHT = 'guide:night';
+// One unlock is revealed at a time: this long after it became due (the purchase's own celebration finishes first) and
+// this long after the previous reveal, both in game time.
+const REVEAL_DELAY_MS = 2500;
+const REVEAL_GAP_MS = 40_000;
 // The day strip closes by itself after this long.
 const DAY_STRIP_MS = 4000;
 // The day's chip sits left of the goal card, on the same row.
@@ -241,8 +250,6 @@ const DAY_CHIP = { x: 20 + 100, width: 200 };
 const DAY_REFRESH_SECONDS = 0.2;
 // A rush makes customers show up this much faster on screen: half of the economy's extra arrivals.
 const RUSH_SURGE_SHARE = 0.5;
-// The lab tip appears once this many dishes are on the menu.
-const LAB_HINT_MENU_SIZE = 2;
 
 // The event card sits under the goal card.
 const EVENT_BAR_Y = GOAL_BAR_Y + 105;
@@ -260,6 +267,19 @@ type ActiveEvent =
   // left counts only at full rain (the fade in and out are extra); sheltered: soaked passers-by taken in under an umbrella.
   | { kind: 'rain'; left: number; sheltered: number; tips: number }
   | { kind: 'festival'; left: number; dish: number };
+
+// A "tap here" cue waiting for the single cue slot. Guide steps go before reveals.
+interface CueRequest {
+  key: string;
+  guide: boolean;
+  depth: number;
+  target: () => Point;
+  caption: string;
+  // Dropped (and onSkip called) instead of shown when this is true at its turn.
+  skip?: () => boolean;
+  onSkip?: () => void;
+  onClose: () => void;
+}
 
 export interface RestaurantSceneData {
   save: SaveData | null;
@@ -279,6 +299,18 @@ export class RestaurantScene extends Phaser.Scene {
   private namePending = false;
   private hint: TapCue | null = null;
   private hintId: string | null = null;
+  // Unlock ladder (core/unlocks): what the player has unlocked (stored in seenHints) and what is shown on screen
+  // (a reveal in progress is unlocked but not shown yet).
+  private unlocked = new Set<UnlockId>();
+  private shown = new Set<UnlockId>();
+  private cueQueue: CueRequest[] = [];
+  private upgradeBaseline = 0;
+  // Scene clock (sum of frame deltas) for the reveal pacing, when the last reveal played, and the unlock waiting to be revealed.
+  private clockMs = 0;
+  private lastRevealMs = -Infinity;
+  private waiting: { id: UnlockId; since: number } | null = null;
+  private starsPill!: Phaser.GameObjects.Image;
+  private starsIcon!: Phaser.GameObjects.Image;
   private dayStrip: DayStrip | null = null;
   private view!: RestaurantView;
   private spotMarkers!: SpotMarkers;
@@ -371,6 +403,11 @@ export class RestaurantScene extends Phaser.Scene {
     this.newGame = !data.save;
     this.namePending = false;
     this.hint = null;
+    this.hintId = null;
+    this.cueQueue = [];
+    this.clockMs = 0;
+    this.lastRevealMs = -Infinity;
+    this.waiting = null;
     this.franchiseReady = null;
     this.vipCountdown = ADS.vipFirstGapSeconds;
     this.busCountdown = FIRST_BUS_SECONDS;
@@ -448,6 +485,17 @@ export class RestaurantScene extends Phaser.Scene {
         this.eventCountdown = 3;
       }
     }
+    // Unlock ladder. A save from before it (the first tip seen, no unlock entries) shows everything as it did; every other
+    // save shows what is due already, without reveal animations (those are for things that become due while playing).
+    // Dev: /?unlock=all unlocks everything.
+    this.unlocked = unlockedFrom(this.seenHints);
+    if (this.seenHints.includes(BOTTLENECK_HINT) && !hasUnlockKeys(this.seenHints)) {
+      UNLOCK_IDS.forEach((id) => this.markUnlocked(id));
+      [GUIDE_UPGRADE, GUIDE_DISH, GUIDE_NIGHT].forEach((hint) => this.addHint(hint));
+    }
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('unlock') === 'all') UNLOCK_IDS.forEach((id) => this.markUnlocked(id));
+    dueUnlocks(this.economy, this.unlockContext(), this.unlocked).forEach((id) => this.markUnlocked(id));
+    this.shown = new Set(this.unlocked);
     this.setUpCameras();
     this.input.on('pointerdown', () => audio.unlock());
     const theme = cityTheme(cityConfig(this.economy.city).id);
@@ -487,7 +535,13 @@ export class RestaurantScene extends Phaser.Scene {
       () => this.openPantry(),
     );
     this.panel.onTabChange = (tab) => {
-      if (tab === 'lab' && this.hint && this.hintId === LAB_HINT) this.hint.close();
+      if (this.hint && this.hintId === `unlock:${tab}`) this.hint.close();
+    };
+    this.panel.onLockedTab = (tab) => {
+      const requirement = unlockRequirement(tab);
+      if (!requirement) return;
+      const dish = t(`dish.${cityConfig(this.economy.city).dishes[requirement.dish - 1]}` as TranslationKey);
+      this.note(t('unlock.lockedTab', { dish }));
     };
     this.panel.onMove = (top) => this.placeCornerButtons(top);
     // Any open drawer lets the view scroll the world's bottom (street, lot) above it; a spot
@@ -520,6 +574,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.eventBar = new EventBar(this, GAME_WIDTH / 2, ROOM.top + EVENT_BAR_Y).setDepth(FX_DEPTH - 3);
     this.dayChip = new DayChip(this, DAY_CHIP.x, ROOM.top + GOAL_BAR_Y, () => this.tapDayChip()).setDepth(FX_DEPTH - 3);
     this.lastPhase = dayInfo(this.economy).phase;
+    this.applyUnlockVisibility();
     this.layout();
     this.refreshUi();
 
@@ -657,7 +712,7 @@ export class RestaurantScene extends Phaser.Scene {
   }
 
   // First-session cue on the busiest section: the room first scrolls to it, then a pulsing ring and
-  // a pointing hand wait for a tap. Tapping opens its rows, with the load gauges.
+  // a pointing hand wait for a tap. Tapping opens its rows, with the load gauges; the guide goes on with the upgrade cue.
   private showBottleneckHint(): void {
     const busiest = throughput(this.economy).bottleneck;
     const anchor = SECTION_ANCHORS[busiest];
@@ -665,15 +720,235 @@ export class RestaurantScene extends Phaser.Scene {
     this.room.panTo(anchor);
     this.time.delayedCall(PAN_MS + 50, () => {
       if (this.hint) return;
-      this.hintId = BOTTLENECK_HINT;
-      this.hint = new TapCue(this, () => this.room.toScreen(anchor), FX_DEPTH - 1, () => {
-        this.hint = null;
-        this.hintId = null;
-        this.seenHints.push(BOTTLENECK_HINT);
-        void this.saveGame();
-        this.focusBottleneck(busiest);
+      this.queueCue({
+        key: BOTTLENECK_HINT,
+        guide: true,
+        depth: FX_DEPTH - 1,
+        target: () => this.room.toScreen(anchor),
+        caption: t('guide.busiest'),
+        onClose: () => {
+          this.addHint(BOTTLENECK_HINT);
+          void this.saveGame();
+          this.focusBottleneck(busiest);
+          this.startUpgradeGuide(busiest);
+        },
       });
     });
+  }
+
+  // Guide step 2: a cue on the busiest section's buy button. It ends on a tap, a purchase or when the drawer shows other rows.
+  private startUpgradeGuide(section: SectionId): void {
+    if (this.seenHints.includes(GUIDE_UPGRADE)) return;
+    const done = () => {
+      this.addHint(GUIDE_UPGRADE);
+      void this.saveGame();
+    };
+    this.upgradeBaseline = this.sectionLevelTotal();
+    this.queueCue({
+      key: GUIDE_UPGRADE,
+      guide: true,
+      depth: CUE_DEPTH,
+      target: () => this.panel.sectionButtonPosition(section),
+      caption: t('guide.upgrade'),
+      skip: () => !this.panel.isSectionRowShown(section),
+      onSkip: done,
+      onClose: done,
+    });
+  }
+
+  private sectionLevelTotal(): number {
+    return Object.values(this.economy.sectionLevels).reduce((sum, level) => sum + level, 0);
+  }
+
+  // Ends guide cues that no longer apply, and starts step 3: the first time a new dish is affordable, a cue on the goal card.
+  private guideTick(): void {
+    const hint = this.hint;
+    if (hint && this.hintId === GUIDE_UPGRADE && (this.sectionLevelTotal() > this.upgradeBaseline || this.panel.isClosed)) hint.close();
+    else if (hint && this.hintId === GUIDE_DISH && menuSize(this.economy) >= 2) hint.close();
+    if (!this.seenHints.includes(GUIDE_UPGRADE) || this.seenHints.includes(GUIDE_DISH)) return;
+    const done = () => {
+      this.addHint(GUIDE_DISH);
+      void this.saveGame();
+    };
+    if (menuSize(this.economy) >= 2) {
+      done();
+      return;
+    }
+    const goal = currentGoal(this.economy);
+    if (goal.kind !== 'unlockDish' || goal.progress < 1) return;
+    this.queueCue({
+      key: GUIDE_DISH,
+      guide: true,
+      depth: CUE_DEPTH,
+      target: () => ({ x: this.goalBar.x, y: this.goalBar.y }),
+      caption: t('guide.dish'),
+      skip: () => this.panel.openTab === 'menu',
+      onSkip: done,
+      onClose: () => {
+        done();
+        if (this.panel.openTab !== 'menu' && !this.anyModalOpen()) this.followGoal();
+      },
+    });
+  }
+
+  private addHint(hint: string): void {
+    if (!this.seenHints.includes(hint)) this.seenHints.push(hint);
+  }
+
+  // --- Unlock ladder and cues --------------------------------------------------------------
+
+  private unlockContext() {
+    // The whole first-run guide is done (it is also marked when the player already has two dishes).
+    return { tutorialDone: this.seenHints.includes(GUIDE_DISH) };
+  }
+
+  private markUnlocked(id: UnlockId): void {
+    this.unlocked.add(id);
+    this.addHint(unlockKey(id));
+  }
+
+  // Shows or hides every ladder feature as it stands in `shown` (layout never changes: hidden things keep their place).
+  private applyUnlockVisibility(): void {
+    const on = (id: UnlockId) => this.shown.has(id);
+    this.dailyButton.setVisible(on('daily'));
+    this.dailyCaption.setVisible(on('daily'));
+    this.rushButton.setVisible(on('rush'));
+    this.rushCaption.setVisible(on('rush'));
+    this.plusButton.setVisible(on('rush'));
+    this.chefsButton.setVisible(on('chefs'));
+    this.chefsCaption.setVisible(on('chefs'));
+    this.shopButton.setVisible(on('shop'));
+    this.shopCaption.setVisible(on('shop'));
+    for (const object of [this.starsPill, this.starsIcon, this.starsText]) object.setVisible(on('stars'));
+    this.panel.setTabLocked('expand', !on('expand'));
+    this.panel.setTabLocked('lab', !on('lab'));
+    this.panel.setAmountUnlocked(on('buyAmount'));
+  }
+
+  // Features that become due while playing are revealed one at a time, and only marked unlocked when the reveal plays
+  // (dueUnlocks stays the source of truth). A reveal waits for a quiet screen: no cue showing or queued, no dialog, no text,
+  // a moment after it became due and a good while after the previous one.
+  private checkUnlocks(): void {
+    const head = dueUnlocks(this.economy, this.unlockContext(), this.unlocked)[0];
+    if (!head) {
+      this.waiting = null;
+      return;
+    }
+    if (this.waiting?.id !== head) this.waiting = { id: head, since: this.clockMs };
+    if (this.clockMs - this.waiting.since < REVEAL_DELAY_MS || this.clockMs - this.lastRevealMs < REVEAL_GAP_MS) return;
+    if (this.hint || this.cueQueue.length > 0 || this.anyModalOpen() || textBusy()) return;
+    this.waiting = null;
+    this.lastRevealMs = this.clockMs;
+    this.markUnlocked(head);
+    void this.saveGame();
+    this.playReveal(head);
+  }
+
+  // The thing pops in with a sparkle and a sound, then a captioned cue points at it. No banner: one short line at a time.
+  private playReveal(id: UnlockId): void {
+    this.shown.add(id);
+    this.applyUnlockVisibility();
+    audio.play('unlock');
+    let at: Point;
+    if (id === 'expand' || id === 'lab') {
+      this.panel.popTab(id);
+      at = this.panel.tabPosition(id);
+    } else if (id === 'buyAmount') {
+      this.panel.popAmount();
+      at = this.panel.amountPosition;
+    } else {
+      const targets: Record<string, Phaser.GameObjects.GameObject[]> = {
+        daily: [this.dailyButton, this.dailyCaption],
+        rush: [this.rushButton, this.rushCaption, this.plusButton],
+        chefs: [this.chefsButton, this.chefsCaption],
+        shop: [this.shopButton, this.shopCaption],
+        stars: [this.starsPill, this.starsIcon, this.starsText],
+      };
+      const objects = targets[id];
+      for (const object of objects) {
+        const sprite = object as Phaser.GameObjects.Image;
+        const to = object instanceof Phaser.GameObjects.Container ? 1 : sprite.scaleX;
+        this.tweens.killTweensOf(sprite);
+        sprite.setScale(0);
+        this.tweens.add({ targets: sprite, scale: to, duration: 350, ease: 'Back.easeOut' });
+      }
+      const first = objects[0] as Phaser.GameObjects.Container;
+      at = { x: first.x, y: first.y };
+    }
+    sparkle(this, at.x, at.y, PALETTE.saffron, CUE_DEPTH);
+    const cue = this.unlockCue(id);
+    if (cue) this.queueCue(cue);
+  }
+
+  private unlockCue(id: UnlockId): CueRequest | null {
+    const open = (action: () => void) => () => {
+      // The tap itself usually opened it already (a dialog is up, or the tab is open).
+      if (!this.anyModalOpen()) action();
+    };
+    const base = { key: `unlock:${id}`, guide: false, depth: CUE_DEPTH, caption: t(`unlock.${id}.caption` as TranslationKey) };
+    const corner = (button: Phaser.GameObjects.Container) => () => ({ x: button.x, y: button.y });
+    switch (id) {
+      case 'daily':
+        return { ...base, target: corner(this.dailyButton), onClose: open(() => this.openDaily()) };
+      case 'rush':
+        return { ...base, target: corner(this.rushButton), onClose: open(() => this.offerRush()) };
+      case 'chefs':
+        return { ...base, target: corner(this.chefsButton), onClose: open(() => this.openChefs()) };
+      case 'shop':
+        return { ...base, target: corner(this.shopButton), onClose: open(() => this.openShop()) };
+      case 'expand':
+      case 'lab':
+        return {
+          ...base,
+          target: () => this.panel.tabPosition(id),
+          onClose: () => {
+            if (this.panel.openTab !== id) this.panel.showTab(id);
+          },
+        };
+      case 'buyAmount':
+        return { ...base, target: () => this.panel.amountPosition, onClose: () => undefined };
+      case 'stars':
+        return null;
+    }
+  }
+
+  private queueCue(request: CueRequest): void {
+    if (this.hintId === request.key || this.cueQueue.some((queued) => queued.key === request.key)) return;
+    this.cueQueue.push(request);
+    this.pumpCues();
+  }
+
+  // The cue slot is single: guide steps first, then reveals; nothing while a dialog is open or a note or banner is on screen.
+  private pumpCues(): void {
+    while (!this.hint && this.cueQueue.length > 0) {
+      if (this.anyModalOpen() || textBusy()) return;
+      const index = Math.max(0, this.cueQueue.findIndex((queued) => queued.guide));
+      const [request] = this.cueQueue.splice(index, 1);
+      if (request.skip?.()) {
+        request.onSkip?.();
+        continue;
+      }
+      this.hintId = request.key;
+      this.hint = new TapCue(
+        this,
+        request.target,
+        request.depth,
+        () => {
+          this.hint = null;
+          this.hintId = null;
+          if (!this.sys.isActive()) return;
+          request.onClose();
+          this.pumpCues();
+        },
+        request.caption,
+      );
+    }
+  }
+
+  // Dialogs sit at UI_DEPTH + 100 and above, and so does the world map's scene.
+  private anyModalOpen(): boolean {
+    if (this.namePending || this.scene.isActive('WorldMap')) return true;
+    return this.children.list.some((object) => object.active && (object as Phaser.GameObjects.Container).depth >= UI_DEPTH + 100);
   }
 
   private setUpCameras(): void {
@@ -778,7 +1053,7 @@ export class RestaurantScene extends Phaser.Scene {
   // A returning player sees the daily rewards once a day, on their own, when a new reward is
   // ready. Not before the first tip is seen, so the very first minutes stay about the restaurant.
   private maybeOpenDaily(): void {
-    if (!this.seenHints.includes(BOTTLENECK_HINT)) return;
+    if (!this.unlocked.has('daily')) return;
     if (!dailyRewardReady(this.economy.daily, dayNumber(Date.now()))) return;
     this.openDaily();
   }
@@ -870,26 +1145,6 @@ export class RestaurantScene extends Phaser.Scene {
       audio.play('look');
       this.note(t('banner.researchDone', { name: researchName(id) }));
     }
-  }
-
-  // First-session cue on the Kitchen Lab tab, once the second dish is on the menu.
-  private maybeShowLabHint(): void {
-    if (this.hint || this.seenHints.includes(LAB_HINT) || menuSize(this.economy) < LAB_HINT_MENU_SIZE) return;
-    if (!this.seenHints.includes(BOTTLENECK_HINT)) return;
-    // A player who already found the lab needs no tip.
-    const lab = this.economy.lab;
-    if (lab.slots.length > 0 || Object.values(lab.levels).some((level) => level > 0)) {
-      this.seenHints.push(LAB_HINT);
-      return;
-    }
-    this.hintId = LAB_HINT;
-    this.hint = new TapCue(this, () => this.panel.labTabPosition, UI_DEPTH + 50, () => {
-      this.hint = null;
-      this.hintId = null;
-      this.seenHints.push(LAB_HINT);
-      this.panel.showTab('lab');
-      void this.saveGame();
-    });
   }
 
   private createAdButtons(): void {
@@ -1023,7 +1278,8 @@ export class RestaurantScene extends Phaser.Scene {
 
   // Tells the player about new chef cards.
   private noteCards(count: number): void {
-    if (count <= 0) return;
+    // Cards are granted silently until the chefs button is revealed.
+    if (count <= 0 || !this.shown.has('chefs')) return;
     this.note(t('chefs.cardNote', { count }));
   }
 
@@ -1242,7 +1498,7 @@ export class RestaurantScene extends Phaser.Scene {
     const event = this.event;
     this.edgeCues.setMusician(event?.kind === 'musician' && event.ready ? this.view.busker.spot : null);
     if (!event) {
-      if (!this.seenHints.includes(BOTTLENECK_HINT) && !this.forcedEvent) return;
+      if (!this.seenHints.includes(GUIDE_DISH) && !this.forcedEvent) return;
       if (!this.open || this.dailyModal?.active || this.scene.isActive('WorldMap')) return;
       this.eventCountdown -= seconds;
       if (this.eventCountdown <= 0) this.startEvent();
@@ -1641,9 +1897,15 @@ export class RestaurantScene extends Phaser.Scene {
     this.view.setClosedSign(open ? null : t('day.closed').toUpperCase());
     audio.setNight(!open);
     if (first) return;
+    // The first closing explains the night in its banner (no separate note: one line at a time).
+    const explain = !open && !this.seenHints.includes(GUIDE_NIGHT);
     if (!open) this.showReceipt();
+    if (explain) {
+      this.addHint(GUIDE_NIGHT);
+      void this.saveGame();
+    }
     audio.play(open ? 'unlock' : 'look', 0.7);
-    banner(this, BANNER_Y, t(open ? 'banner.open' : 'banner.closed'), open ? PALETTE.success : PALETTE.tileBlue);
+    banner(this, BANNER_Y, t(open ? 'banner.open' : explain ? 'guide.night' : 'banner.closed'), open ? PALETTE.success : PALETTE.tileBlue);
   }
 
   // Closing time: the slip with the day's books (the live income since the last closing, split into
@@ -1682,6 +1944,7 @@ export class RestaurantScene extends Phaser.Scene {
 
   // Called every frame; delta is milliseconds since the previous frame.
   update(time: number, delta: number): void {
+    this.clockMs += delta;
     this.dayEarned += advanceTime(this.economy, delta / 1000);
     // The day goes on while the game is open; a rush or the night changes the entrance's arrivals and
     // with them the income (offline earnings do not see it).
@@ -2284,7 +2547,7 @@ export class RestaurantScene extends Phaser.Scene {
 
   private refreshUi(): void {
     // Like the daily dialog, the staff help ad waits until the first bottleneck tip is seen.
-    this.panel.staffHelpAllowed = this.seenHints.includes(BOTTLENECK_HINT);
+    this.panel.staffHelpAllowed = this.seenHints.includes(GUIDE_DISH);
     this.moneyText.setText(formatNumber(this.economy.money, 0));
     const income = formatNumber(incomePerSecond(this.economy) + dayBonusPerSecond(this.economy) + this.festivalBonus());
     const boost = boostMultiplier(this.economy);
@@ -2304,7 +2567,9 @@ export class RestaurantScene extends Phaser.Scene {
     this.refreshChefs();
     this.refreshGoal();
     this.announceResearch();
-    this.maybeShowLabHint();
+    this.checkUnlocks();
+    this.guideTick();
+    this.pumpCues();
     // New decor pops in when a dish unlocks; a loaded game shows its decor right away.
     this.decor.setStage(menuSize(this.economy), this.decorShown);
     this.decorShown = true;
@@ -2383,15 +2648,15 @@ export class RestaurantScene extends Phaser.Scene {
       this.tweens.add({ targets: [cityPill, globe, cityText], scale: '*=0.94', duration: 70, yoyo: true });
       this.openWorldMap();
     });
-    const starsPill = this.add
+    const starsPill = (this.starsPill = this.add
       .image(HUD_MARGIN + STARS_PILL.width / 2 + 10, 132, counterPill(this, STARS_PILL.width, STARS_PILL.height))
       .setScale(1 / ART_RES)
-      .setDepth(UI_DEPTH);
+      .setDepth(UI_DEPTH));
     starsPill.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
       audio.play('click');
       new PerksModal(this, this.economy.stars, this.economy.perks, UI_DEPTH + 100);
     });
-    this.add.image(HUD_MARGIN + 18, 130, 'star').setScale(0.85).setDepth(UI_DEPTH);
+    this.starsIcon = this.add.image(HUD_MARGIN + 18, 130, 'star').setScale(0.85).setDepth(UI_DEPTH);
     this.starsText = this.add
       .text(HUD_MARGIN + 62, 130, '0', outlined(36))
       .setOrigin(0, 0.5)

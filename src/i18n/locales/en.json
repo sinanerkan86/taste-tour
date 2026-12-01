@@ -571,5 +571,17 @@
   "name.save": "Save",
   "name.suggestions": "The Golden Spoon|Corner Table|Happy Plate|Sunny Side Café|The Cozy Fork|Salt & Pepper|Little Feast|The Hungry Globe|Saffron House|Warm Oven",
   "settings.name": "Restaurant name",
-  "banner.restaurantOpen": "{name} is open!"
+  "banner.restaurantOpen": "{name} is open!",
+  "guide.busiest": "Busiest spot. Tap it!",
+  "guide.upgrade": "Upgrade to serve faster",
+  "guide.dish": "New dish ready!",
+  "guide.night": "Closed: cleaning until 09:00",
+  "unlock.lockedTab": "Opens with {dish}",
+  "unlock.daily.caption": "Daily gifts",
+  "unlock.expand.caption": "Grow beyond your walls",
+  "unlock.buyAmount.caption": "Buy many levels at once",
+  "unlock.rush.caption": "2x income for an ad",
+  "unlock.lab.caption": "Research boosts everything",
+  "unlock.chefs.caption": "Recruit star chefs",
+  "unlock.shop.caption": "Special offers"
 }

@@ -358,6 +358,29 @@ Requested by a player: "you could buy the food ingredients the dishes need." Bui
 - **Reminder:** a "pantry empty" notification when the stock runs out while the player is away (not with auto-order); same anti-nag rules as 6c.
 - **Balance:** the simulation cannot model offline time, so it assumes a player who is away 3 hours on average between sessions and refills at each session: the pantry is stocked min(1, capacity / 3 h) of the real time and every stocked second was paid for (`PANTRY.simAwaySeconds`, `pantrySimMultiplier` in `tools/sim/simulate.ts`; the bot buys supplier tiers by payback; top tier = always stocked). The tier prices were set so the bot buys tier 1 at about 2-5 min, tier 2 at 6-12 min, tier 3 at 14-24 min and tier 4 (auto-order) at 20-32 min in each city (roughly 20-25%, 40-50% and 60-75% of a city run for tiers 2-4). That is +3% income with the street market, +7% with the wholesaler and +11-12% from the local farm up. `npm run sim` city times were not re-tuned (the design decision is to keep the numbers as designed): time to a complete menu, before -> after: Istanbul 27m 27s -> 25m 24s, Rome 16m 50s -> 15m 57s, Paris 18m 47s -> 15m 11s, Cairo 19m 46s -> 17m 3s, Mumbai 17m 55s -> 15m 13s. `CITY.expectedBonusPerCity` stays 0.95; raise it (about 0.95 -> 1.0) if the cities should take as long as before.
 
+## 6k. Onboarding and progressive unlocks (added 2026-12-01)
+
+Playtesters found the first screen cluttered, so a new player sees only the restaurant, the money, the day chip, the goal card, the city pill, the gear and the Restaurant and Menu tabs. Everything else appears one feature at a time (`src/core/unlocks.ts`, pure and tested).
+
+- **Ladder** (first city, with the bot's rough times; later cities and any save with stars unlock everything at once):
+
+| Feature | Condition | About when |
+|---|---|---|
+| Expand tab | 2 dishes on the menu | dish 2, about 1m47s |
+| Daily rewards button | the whole first-run guide is done (also when the player already has 2 dishes); the staff-help ad and scene events wait for it too | about dish 2 |
+| Buy-amount button | any section at level 10 | early |
+| Rush 2x and the "+" time skip | parking lot bought, or 3 dishes | parking about 2m18s, dish 3 about 8m30s |
+| Lab tab | 3 dishes | dish 3, about 8m30s |
+| Chefs button | 4 dishes | dish 4, about 15m |
+| Shop button | 5 dishes, or any purchase owned | dish 5, about 18m45s |
+| Stars pill | a Chef Star owned or a franchise possible | end of the first city |
+
+- **Locked tabs** (Lab, Expand) keep their place but are dimmed with a padlock and no hint dots; pressing one shows a short note ("Opens with <dish>"). Other features are hidden until unlocked.
+- **Reveal:** when something becomes due while playing, it pops in (scale 0 to 1), sparkles, plays the unlock sound and then a tap cue with a one-line caption points at it (tapping opens it). There is no banner. Only one unlock is revealed at a time, in ladder order: it waits until no cue is showing or queued, no dialog is open and no text is on screen, at least 2.5 s after it became due (the purchase celebration finishes first) and at least 40 s of game time after the previous reveal. An unlock is stored only when its reveal plays. Chef-card notes stay silent until the chefs button is revealed.
+- **First-run guide:** (1) the busiest-section cue ("Busiest spot. Tap it!"), (2) a cue on that section's buy button ("Upgrade to serve faster"), which ends on a tap, a purchase or when the drawer shows other rows, (3) when the first new dish is affordable, a cue on the goal card ("New dish ready!"), (4) the first closing time shows its banner with "Closed: cleaning until 09:00" instead of the usual one. Guide cues go before reveal cues.
+- **Text rule:** one short line at a time, never stacked. A caption is at most about six words, fades after about 4 s (the ring and the hand stay), and a cue waits while a dialog is open or a note or banner is on screen. This replaces the earlier rule that tips are wordless (section 5b's guidance cues): a cue may now carry one short caption.
+- **Storage:** no save format change. Unlocks live in the save's `seenHints` as `unlock:<id>`, guide steps as `guide:upgrade`, `guide:dish` and `guide:night`. A save with the first tip seen but no unlock entries comes from before the ladder and gets everything (and the guide steps) marked silently; every save also silently gets what is due at load, so reveals only happen for things that become due while playing.
+
 ## 7. Economy math
 
 All numbers live in `src/core/economy/config.ts`. Balance is checked with the simulation (`npm run sim`, or `/sim.html` on the dev server for charts).

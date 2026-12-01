@@ -92,6 +92,14 @@ describe('daily tasks', () => {
     expect(new Set(days).size).toBeGreaterThan(3);
   });
 
+  it('rolls no research task before the lab opens', () => {
+    const fresh = economy();
+    for (let d = 0; d < 60; d++) expect(rollTasks(fresh, DAY + d).some((t) => t.kind === 'research')).toBe(false);
+    const open = economy();
+    open.dishLevels = open.dishLevels.map((_, i) => (i < 3 ? 1 : 0));
+    expect(Array.from({ length: 60 }, (_, d) => rollTasks(open, DAY + d)).some((tasks) => tasks.some((t) => t.kind === 'research'))).toBe(true);
+  });
+
   it('leaves out research once the lab is finished', () => {
     const state = economy();
     for (const id of Object.keys(state.lab.levels) as (keyof typeof state.lab.levels)[]) state.lab.levels[id] = 99;

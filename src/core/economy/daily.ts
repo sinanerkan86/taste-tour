@@ -1,6 +1,7 @@
 import { RESEARCH_IDS } from './config';
 import { dailyMoneyMultiplier, researchMaxLevel, rushMaxSeconds } from './bonuses';
 import { giveChefCards } from './chefs';
+import { labOpen } from './lab';
 import { baseIncomePerSecond, earn, type EconomyState } from './state';
 
 // Daily rewards, daily tasks and weekly tasks: reasons to open the game every day and to keep
@@ -155,10 +156,10 @@ function seeded(seed: number): () => number {
   };
 }
 
-// The task kinds the player can do right now (no research task once the lab is finished).
+// The task kinds the player can do right now (no research task before the lab opens or once it is finished).
 function availableKinds<K extends TaskKind>(state: EconomyState, kinds: readonly K[]): K[] {
   const labLeft = RESEARCH_IDS.some((id) => state.lab.levels[id] < researchMaxLevel(id));
-  return kinds.filter((kind) => kind !== 'research' || labLeft);
+  return kinds.filter((kind) => kind !== 'research' || (labLeft && labOpen(state)));
 }
 
 export function rollTasks(state: EconomyState, day: number): DailyTask[] {

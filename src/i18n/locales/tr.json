@@ -571,5 +571,17 @@
   "name.save": "Kaydet",
   "name.suggestions": "Altın Kaşık|Köşe Masa|Mutlu Tabak|Güneşli Sofra|Sıcak Fırın|Tuzu Biberi|Lezzet Durağı|Neşeli Çatal|Safran Evi|Minik Şölen",
   "settings.name": "Restoran adı",
-  "banner.restaurantOpen": "{name} açıldı!"
+  "banner.restaurantOpen": "{name} açıldı!",
+  "guide.busiest": "En yoğun nokta. Dokun!",
+  "guide.upgrade": "Geliştir, daha hızlı hizmet ver",
+  "guide.dish": "Yeni yemek hazır!",
+  "guide.night": "Kapalı: 09:00'a kadar temizlik",
+  "unlock.lockedTab": "{dish} ile açılır",
+  "unlock.daily.caption": "Günlük hediyeler",
+  "unlock.expand.caption": "Duvarların ötesine büyü",
+  "unlock.buyAmount.caption": "Tek seferde çok seviye al",
+  "unlock.rush.caption": "Reklamla 2 kat gelir",
+  "unlock.lab.caption": "Araştırma her şeyi güçlendirir",
+  "unlock.chefs.caption": "Yıldız şefleri işe al",
+  "unlock.shop.caption": "Özel teklifler"
 }

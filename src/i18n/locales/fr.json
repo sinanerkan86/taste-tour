@@ -571,5 +571,17 @@
   "name.save": "Enregistrer",
   "name.suggestions": "La Cuillère d’Or|Table du Coin|L’Assiette Gaie|Chez Soleil|Le Four Doré|Sel et Poivre|Petit Festin|La Fourchette|Maison Safran|Le Bon Appétit",
   "settings.name": "Nom du restaurant",
-  "banner.restaurantOpen": "{name} est ouvert !"
+  "banner.restaurantOpen": "{name} est ouvert !",
+  "guide.busiest": "Poste le plus chargé. Touchez !",
+  "guide.upgrade": "Améliorez pour servir plus vite",
+  "guide.dish": "Nouveau plat prêt !",
+  "guide.night": "Fermé : ménage jusqu'à 09:00",
+  "unlock.lockedTab": "S'ouvre avec {dish}",
+  "unlock.daily.caption": "Cadeaux du jour",
+  "unlock.expand.caption": "Agrandissez-vous",
+  "unlock.buyAmount.caption": "Achetez plusieurs niveaux",
+  "unlock.rush.caption": "Revenus x2 avec une pub",
+  "unlock.lab.caption": "La recherche aide tout",
+  "unlock.chefs.caption": "Recrutez des chefs étoilés",
+  "unlock.shop.caption": "Offres spéciales"
 }

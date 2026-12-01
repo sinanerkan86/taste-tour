@@ -90,7 +90,13 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
   const hint = label(SALE_BOARD.height - 30, t('hub.courierHub'), 28, '#ffd98a', '#0b2a2a', 5);
   hubClosed.push(title, ribbon, hint);
   // The ribbon breathes gently, so the plot invites a tap.
-  scene.tweens.add({ targets: ribbon, scale: { from: 1, to: 1.07 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  const breathe = () => {
+    scene.tweens.killTweensOf(ribbon);
+    ribbon.setScale(1);
+    scene.tweens.add({ targets: ribbon, scale: { from: 1, to: 1.07 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  };
+  // Last state applied; unset until the first call.
+  let lastClosed: boolean | undefined;
 
   // Strips of fog at the world's far ends.
   const fogHeight = LOT.bottom - ROOF.top;
@@ -139,6 +145,9 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
 
   return {
     setHubClosed: (closed, animate) => {
+      // Called every frame: only act when the state changes.
+      if (closed === lastClosed) return;
+      lastClosed = closed;
       pierClosed.setVisible(closed);
       pierOpen.setVisible(!closed);
       hubClosed.forEach((item) => {
@@ -147,6 +156,8 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
         else if (animate && item.visible) scene.tweens.add({ targets: item, alpha: 0, duration: 700, onComplete: () => item.setVisible(false) });
         else item.setVisible(false);
       });
+      ribbon.setScale(1);
+      if (closed) breathe();
     },
   };
 }

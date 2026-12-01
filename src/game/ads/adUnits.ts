@@ -22,6 +22,7 @@ const RELEASE_AD_UNITS: Record<AdPlacement, string> = {
   staffHelp: '', // Staff help
   nightCrew: '', // Night crew
   cateringDouble: '', // Catering double
+  cafeDouble: '', // Barista special double
 };
 
 export function rewardedAdUnit(placement: AdPlacement): string {

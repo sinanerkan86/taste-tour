@@ -5,7 +5,7 @@ import { BACKDROP_BOTTOM } from './terraceArt';
 import { DOOR_X, FRONT, PAINTED, ROOF, WORLD } from './layout';
 import { ART_RES, type Ctx, addArt, paintTexture, radial, rgba, seeded, vGradient } from './paint';
 import { LAMPS } from './street';
-import { BAKERY_LIGHTS, HOUSE_TOP } from './plotArt';
+import { BAKERY_LIGHTS, CAFE_LIGHTS, HOUSE_TOP } from './plotArt';
 
 // The light of the day over the whole world (GDD 6g). Everything is a few tinted overlays that
 // change color slowly, no repainting:
@@ -145,7 +145,12 @@ export class DayLight {
         .setBlendMode(Phaser.BlendModes.MULTIPLY);
     // Above the roof's cornice, in the room, and from the front wall down.
     this.roof = layer(WORLD.top - 600, ROOF.edgeBottom);
-    this.room = layer(ROOF.edgeBottom, FRONT.capTop - 6);
+    // The room's brighter tint only covers the building itself; the plots and houses beside it are outdoors and get the
+    // same tint as the street, so there is no rectangle edge where the room band ends.
+    this.room = layer(ROOF.edgeBottom, FRONT.capTop - 6).setPosition(0, ROOF.edgeBottom).setSize(GAME_WIDTH, FRONT.capTop - 6 - ROOF.edgeBottom);
+    [[x, -x], [GAME_WIDTH, x + width - GAME_WIDTH]].forEach(([sx, sw]) => {
+      this.outdoors.push(layer(ROOF.edgeBottom, FRONT.capTop - 6).setPosition(sx, ROOF.edgeBottom).setSize(sw, FRONT.capTop - 6 - ROOF.edgeBottom));
+    });
     this.outdoors.push(layer(FRONT.capTop - 6, WORLD.bottom + 600));
 
     // Sky: a warm glow that is strongest at the horizon, a navy layer and stars.
@@ -221,10 +226,14 @@ export class DayLight {
       ]);
       ctx.fillRect(0, 0, 120, 120);
     });
-    BAKERY_LIGHTS.forEach((rect, i) => {
+    // Soft amber panes, like the restaurant's own lamps: the shop window and door a little stronger than the upper
+    // windows, and none for a window beyond the world's edge (nothing glows in the empty space past it).
+    [...BAKERY_LIGHTS, ...CAFE_LIGHTS].forEach((rect, i) => {
+      if (rect.x + rect.w / 2 < WORLD.left + 40) return;
+      const ground = i < 2;
       const image = addArt(scene, rect.x + rect.w / 2, rect.y + rect.h / 2, pane, 60, 60).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-      image.setScale((rect.w * (i === 0 ? 1.9 : 1.5)) / 120, (rect.h * (i === 0 ? 1.8 : 1.4)) / 120);
-      this.glows.push({ image, strength: i === 0 ? 0.95 : 0.7 });
+      image.setScale((rect.w * (ground ? 1.25 : 1.05)) / 120, (rect.h * (ground ? 1.2 : 1.05)) / 120);
+      this.glows.push({ image, strength: ground ? 0.42 : 0.32 });
     });
 
     this.update(0);
@@ -269,10 +278,10 @@ export class DayLight {
 
 function paintStars(ctx: Ctx, height: number, seed: number): void {
   const random = seeded(seed + 99);
-  for (let i = 0; i < 380; i++) {
+  for (let i = 0; i < 70; i++) {
     const x = random() * WIDTH;
     // More stars higher up.
-    const y = random() * random() * height * 0.85;
+    const y = random() * random() * height * 0.36;
     const size = 0.8 + random() * 1.8;
     ctx.fillStyle = rgba(random() < 0.25 ? 0xffe6b0 : 0xffffff, 0.45 + random() * 0.5);
     ctx.fillRect(x, y, size, size);

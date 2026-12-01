@@ -1,5 +1,5 @@
-import { CLEAN, DAY, type DayPhaseId } from './config';
-import { boostMultiplier, incomeBreakdown, specialties, type EconomyState } from './state';
+import { CAFE, CLEAN, DAY, type DayPhaseId } from './config';
+import { boostMultiplier, cafeIncomePerSecond, incomeBreakdown, specialties, type EconomyState } from './state';
 
 // The restaurant's day (GDD 6g). While the game is open the restaurant lives through a short day:
 // morning, a lunch rush, afternoon, a dinner rush and the closed hours (09:00-22:00 open, GDD 6h).
@@ -192,10 +192,36 @@ export function setDayPhase(state: EconomyState, id: DayPhaseId): void {
 // What the time of day adds to (or takes from) the income per second right now: the income at the
 // day's arrival rate minus the plain income, with the timed boosts on top like everywhere else.
 export function dayBonusPerSecond(state: EconomyState, factor = dayArrivalMultiplier(state)): number {
-  if (factor === 1) return 0;
+  const cafeFactor = cafeFactorNow(state, factor);
+  if (factor === 1 && cafeFactor === 1) return 0;
   const plain = incomeBreakdown(state);
-  const now = incomeBreakdown(state, factor);
-  return (now.dineIn + now.delivery - plain.dineIn - plain.delivery) * boostMultiplier(state);
+  const now = incomeBreakdown(state, factor, cafeFactor);
+  return (now.dineIn + now.delivery + now.cafe - plain.dineIn - plain.delivery - plain.cafe) * boostMultiplier(state);
+}
+
+// The cafe's coffee rush (GDD 13): in the restaurant's morning its arrivals are multiplied by
+// CAFE.morningFactor, falling back to 1 over the last ramp of the morning; closed hours give 0.
+export function cafeFactorAt(fraction: number): number {
+  const index = phaseIndexAt(fraction);
+  const id = DAY.phases[index].id;
+  if (id === 'closed') return 0;
+  if (id !== 'morning') return 1;
+  const left = DAY.phases[index].end - fraction;
+  const ramp = DAY.rampFraction * 3;
+  return left >= ramp ? CAFE.morningFactor : 1 + (CAFE.morningFactor - 1) * (left / ramp);
+}
+
+// The cafe's factor now: 0 while the doors are shut (entranceFactor 0), else by the clock.
+export function cafeFactorNow(state: EconomyState, entranceFactor = dayArrivalMultiplier(state)): number {
+  return entranceFactor > 0 ? cafeFactorAt(dayFraction(state.dayTime)) : 0;
+}
+
+// The average cafe factor over a whole day.
+export function cafeAverageFactor(): number {
+  const steps = 2000;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) sum += cafeFactorAt((i + 0.5) / steps);
+  return sum / steps;
 }
 
 // The day as (share of the day, arrival factor) pieces: each phase's steady part, and the middle of
@@ -227,5 +253,7 @@ export function dayAverageBonusPerSecond(state: EconomyState): number {
     const now = incomeBreakdown(state, factor);
     sum += weight * (now.dineIn + now.delivery - base);
   }
+  // The cafe: its average factor (the morning's coffee rush, the closed hours) against the plain rate.
+  sum += (cafeAverageFactor() - 1) * cafeIncomePerSecond(state);
   return sum;
 }

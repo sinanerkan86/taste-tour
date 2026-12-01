@@ -1,6 +1,9 @@
 import type { SectionId } from '../../core/economy';
 import { LAYOUT } from '../config';
 
+const WORLD_LEFT = -720;
+const WORLD_RIGHT = 1800;
+
 export interface Point {
   x: number;
   y: number;
@@ -67,6 +70,12 @@ export const LOT = {
 // Gaps in the far pavement where cars turn in and out.
 export const DRIVEWAYS = { left: { from: 20, to: 200 }, right: { from: 880, to: 1060 } } as const;
 export const LOT_SLOTS: number[] = [130, 296, 462, 628, 794, 960];
+// The parking wings (GDD 13) beside the lot, each a stretch of the same aisle with its own driveway and three slots.
+// The left one is a shaded lot under trees, the right one an EV charging corner.
+export const WING_SLOTS = { left: [-540, -374, -208], right: [1190, 1356, 1522] } as const;
+export const WING_DRIVEWAYS = { left: { from: -700, to: -520 }, right: { from: 1620, to: 1780 } } as const;
+// Where each wing starts and ends (the lot's own slots are between 0 and 1080).
+export const WING_RANGE = { left: { from: WORLD_LEFT, to: 0 }, right: { from: 1080, to: WORLD_RIGHT } } as const;
 // Where guests stand while the car is parked for them, and the valet's own spot.
 export const VALET_DROP = { left: 330, right: 750 } as const;
 export const PARKING_ANCHOR: Point = { x: 540, y: 1880 };
@@ -77,7 +86,7 @@ export const BUS_STOP_ANCHOR: Point = { x: BUS_STOP_SPOT.x - 90, y: BUS_STOP_SPO
 // Everything the camera may show.
 // The world is wider than the building: a plot on each side (the left one is a neighbour for now, the
 // right one becomes the courier hub). The building's outer walls (PIER) stand between.
-export const WORLD = { top: ROOF.top, bottom: LOT.bottom, left: -720, right: 1800 } as const;
+export const WORLD = { top: ROOF.top, bottom: LOT.bottom, left: WORLD_LEFT, right: WORLD_RIGHT } as const;
 export const PIER = 48;
 // Painted a little past the world's edges (further neighbours and a fade), so nothing ends hard.
 export const EDGE = 200;
@@ -100,6 +109,23 @@ export const HUB = {
   doorX: 1456,
   doorWidth: 320,
 } as const;
+// The sidewalk cafe on the left plot: a shop house of the bakery's size beside the restaurant (the bakery moved
+// one plot further out). The coffee bar's window, the pavement tables in front, the queue at the window and the
+// spot where a Barista's special bubble floats.
+export const CAFE_HOUSE = { left: -50 - 440, right: -PIER - 2, width: 440 } as const;
+export const CAFE_WINDOW_X = CAFE_HOUSE.left + 120;
+export const CAFE_ORDER: Point = { x: CAFE_WINDOW_X, y: 1230 };
+// Guests queue behind the one being served, toward the door.
+export const CAFE_QUEUE: Point[] = [
+  { x: CAFE_WINDOW_X + 52, y: 1238 },
+  { x: CAFE_WINDOW_X + 100, y: 1248 },
+];
+// Two bistro tables spill onto the pavement, one at each end of the shop front (the queue keeps the middle).
+export const CAFE_TABLES: Point[] = [
+  { x: CAFE_HOUSE.left - 4, y: 1234 },
+  { x: CAFE_HOUSE.left + 350, y: 1244 },
+];
+export const CAFE_ANCHOR: Point = { x: CAFE_HOUSE.left + 220, y: 1000 };
 // The pass-through in the restaurant's right wall (the shared pier), where couriers walk to the hub.
 export const HUB_PASS = { y0: 478, y1: 600 } as const;
 export const HUB_PASS_X = 1104;
@@ -250,7 +276,7 @@ export const SECTION_ANCHORS: Record<SectionId, Point> = {
 
 // Where a tap in the scene opens a part of the restaurant's upgrades (checked in this order).
 // Rectangles in world coordinates: x, y, width, height.
-export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub';
+export type SpotId = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe';
 export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
   [
     'busStop',
@@ -272,7 +298,8 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
   ['hub', [[HUB.plotLeft, HUB.wallTop - 60, HUB.plotRight - HUB.plotLeft, FRONT.faceBottom + 40 - (HUB.wallTop - 60)]]],
-  ['parking', [[0, LOT.top, 1080, LOT.bottom - LOT.top]]],
+  ['cafe', [[CAFE_HOUSE.left, 180, CAFE_HOUSE.width + 20, 1146 + 60 - 180]]],
+  ['parking', [[WORLD.left, LOT.top, WORLD.right - WORLD.left, LOT.bottom - LOT.top]]],
   [
     'terrace',
     [
@@ -281,7 +308,7 @@ export const SPOT_AREAS: [SpotId, [number, number, number, number][]][] = [
     ],
   ],
 ];
-export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR };
+export const SPOT_ANCHORS: Record<SpotId, Point> = { ...SECTION_ANCHORS, parking: PARKING_ANCHOR, busStop: BUS_STOP_ANCHOR, terrace: TERRACE_ANCHOR, hub: HUB_ANCHOR, cafe: CAFE_ANCHOR };
 
 export function spotAt(point: Point): SpotId | null {
   for (const [id, rects] of SPOT_AREAS) {

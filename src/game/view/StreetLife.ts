@@ -52,6 +52,9 @@ export class StreetLife {
   private crossers = 0;
   // How busy the street is (1 normal, more in a rush): vehicles and passers-by come that much more often.
   busyness = 1;
+  // A place on the pavement where some passers-by stop (the sidewalk cafe): the chance a walker stops, where it
+  // leaves the lane and what it does there (resolves when it is on its way again).
+  walkerStop: { chance: () => number; approachX: () => number; visit: (person: Person) => Promise<void> } | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -288,6 +291,15 @@ export class StreetLife {
     const y = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
     const person = new Person(this.scene, fromLeft ? STREET_ENDS.left : STREET_ENDS.right, y, 'customer');
     this.walkers.add(person);
+    const stop = this.walkerStop;
+    if (stop && Math.random() < stop.chance()) {
+      await person.walkTo({ x: stop.approachX(), y }, WALK_SPEED);
+      if (person.active) await stop.visit(person);
+    }
+    if (!person.active) {
+      this.walkers.delete(person);
+      return;
+    }
     await person.walkTo({ x: fromLeft ? STREET_ENDS.right : STREET_ENDS.left, y }, WALK_SPEED * Phaser.Math.FloatBetween(0.85, 1.2));
     this.walkers.delete(person);
     person.destroy();

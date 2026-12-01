@@ -103,6 +103,9 @@ export function parseSave(json: string): SaveData | null {
     busStopLevel: Math.max(0, Math.floor(finiteOr(saved.busStopLevel, 0))),
     // The hub needs delivery to be open.
     hubLevel: finiteOr(saved.deliveryLevel, 0) >= 1 ? Math.max(0, Math.floor(finiteOr(saved.hubLevel, 0))) : 0,
+    // The sidewalk cafe needs the lot-free left plot only; parking wings need a lot of a size worth them.
+    cafeLevel: Math.max(0, Math.floor(finiteOr(saved.cafeLevel, 0))),
+    wings: finiteOr(saved.parkingLevel, 0) >= 1 ? Math.min(2, Math.max(0, Math.floor(finiteOr(saved.wings, 0)))) : 0,
     // Where the restaurant's day stands (older saves start in the morning).
     dayTime: Math.max(0, finiteOr(saved.dayTime, 0)) % dayLength(),
     // Night cleaning (older saves start clean).

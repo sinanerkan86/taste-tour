@@ -1,4 +1,4 @@
-import { ADS, COURIER_HUB, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId } from './config';
+import { ADS, CAFE, COURIER_HUB, PARKING_WINGS, WING_IDS, DELIVERY, DISH_TIERS, EVENTS, FLOW, MILESTONE_BONUS, PARKING, ROOF_BAR, SECTION_IDS, SECTIONS, SPECIALTIES, SPECIALTY_EFFECTS, TAP, TERRACE, VALET, type SectionId, type WingId } from './config';
 import { cityCostScale, cityPriceScale, scaledValue } from './formulas';
 import { incomeMultiplier, newLab, newPerks, sectionRateMultiplier, type LabState, type PerkLevels } from './bonuses';
 import { newChefs, type ChefState } from './chefs';
@@ -57,6 +57,10 @@ export interface EconomyState {
   busStopLevel: number;
   // Courier hub level (0 = the plot is still for sale); starts over with a franchise.
   hubLevel: number;
+  // Sidewalk cafe level (0 = the plot is still for rent); starts over with a franchise.
+  cafeLevel: number;
+  // Parking wings owned (0, 1 = left, 2 = left and right); starts over with a franchise.
+  wings: number;
   // Seconds into the restaurant's day (see day.ts); it only runs while the game is open and survives franchises.
   dayTime: number;
   // Closing times passed so far (a counter for "once per day"), the cleanliness of the restaurant
@@ -98,6 +102,8 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     roofBar: false,
     busStopLevel: 0,
     hubLevel: 0,
+    cafeLevel: 0,
+    wings: 0,
     dayTime: 0,
     dayIndex: 0,
     cleanProgress: 1,
@@ -132,7 +138,17 @@ export function sectionRates(state: EconomyState, entranceFactor = 1): Record<Se
 
 // Drivers per second the parking lot brings in (0 without a lot).
 export function parkingRate(state: EconomyState): number {
-  return scaledValue(PARKING.baseRate, state.parkingLevel, MILESTONE_BONUS.section) * (state.valet ? VALET.rateMultiplier : 1);
+  return scaledValue(PARKING.baseRate, state.parkingLevel, MILESTONE_BONUS.section) * (state.valet ? VALET.rateMultiplier : 1) * (1 + wingBonus(state, 'rateBonus'));
+}
+
+// Whether a parking wing is open (the left one comes first).
+export function hasWing(state: EconomyState, id: WingId): boolean {
+  return state.wings > WING_IDS.indexOf(id);
+}
+
+// The sum of a property over the wings that are open.
+export function wingBonus(state: EconomyState, key: 'rateBonus' | 'extraBillBonus'): number {
+  return WING_IDS.reduce((sum, id) => sum + (hasWing(state, id) ? PARKING_WINGS[id][key] : 0), 0);
 }
 
 // Seated customers per second the roof terrace adds (0 while it is closed).
@@ -172,7 +188,7 @@ export function arrivals(state: EconomyState): Arrivals {
   const total = sectionRates(state).entrance;
   const walkIn = total - parking;
   const carShare = total > 0 ? parking / total : 0;
-  const bonus = PARKING.carBillBonus + (state.valet ? VALET.extraBillBonus : 0);
+  const bonus = PARKING.carBillBonus + (state.valet ? VALET.extraBillBonus : 0) + wingBonus(state, 'extraBillBonus');
   return { walkIn, parking, carShare, billMultiplier: 1 + carShare * bonus };
 }
 
@@ -291,21 +307,36 @@ export function deliveryFlow(state: EconomyState, entranceFactor = 1): DeliveryF
   };
 }
 
-// Income without the timed boosts, split into the dining room and delivery.
-export function incomeBreakdown(state: EconomyState, entranceFactor = 1): { dineIn: number; delivery: number } {
+// Customers per second the sidewalk cafe serves at the plain rate (0 while the plot is for rent).
+export function cafeRate(state: EconomyState): number {
+  return scaledValue(CAFE.baseRate, state.cafeLevel, MILESTONE_BONUS.section);
+}
+
+// The cafe's income per second at the plain rate (the coffee rush and the closed hours are the day's
+// business, see day.ts). It does not use the restaurant's sections.
+export function cafeIncomePerSecond(state: EconomyState, cafeFactor = 1): number {
+  if (state.cafeLevel <= 0) return 0;
+  return cafeRate(state) * cafeFactor * billPerCustomer(state) * incomeMultiplier(state) * CAFE.billFraction;
+}
+
+// Income without the timed boosts, split into the dining room, delivery and the cafe. `entranceFactor`
+// is the day's factor on the entrance; the cafe follows it only for the closed hours (factor 0), its
+// coffee rush comes through `cafeFactor`.
+export function incomeBreakdown(state: EconomyState, entranceFactor = 1, cafeFactor = entranceFactor > 0 ? 1 : 0): { dineIn: number; delivery: number; cafe: number } {
   const perBill = billPerCustomer(state) * incomeMultiplier(state);
   // With the dining room closed the kitchen's quality bonus still counts (judged at the plain rate).
   const quality = 1 + specialties(state, entranceFactor > 0 ? entranceFactor : 1).kitchen.bonus;
   return {
     dineIn: throughput(state, entranceFactor).customersPerSecond * perBill * arrivals(state).billMultiplier * seatingSplit(state).billMultiplier * specialtyMultiplier(state, entranceFactor),
     delivery: deliveryFlow(state, entranceFactor).ordersPerSecond * deliveryBillFraction(state) * perBill * quality,
+    cafe: cafeIncomePerSecond(state, cafeFactor),
   };
 }
 
 // Income without the Rush boost.
 export function baseIncomePerSecond(state: EconomyState): number {
-  const { dineIn, delivery } = incomeBreakdown(state);
-  return dineIn + delivery;
+  const { dineIn, delivery, cafe } = incomeBreakdown(state);
+  return dineIn + delivery + cafe;
 }
 
 // The timed boosts on income right now (Rush, a good review and a stocked pantry multiply).

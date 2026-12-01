@@ -49,13 +49,13 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
 
   // Further houses past each plot.
   const houses = (side: Side, x0: number, x1: number) =>
-    addArt(scene, x0, HOUSE_TOP, paintTexture(scene, `${key}-houses-${side}`, x1 - x0, HOUSE_HEIGHT, (ctx) => paintHouses(ctx, theme, street, x1 - x0, side)), 0, 0).setDepth(-1000.5);
+    x1 - x0 < 8 ? null : addArt(scene, x0, HOUSE_TOP, paintTexture(scene, `${key}-houses-${side}`, x1 - x0, HOUSE_HEIGHT, (ctx) => paintHouses(ctx, theme, street, x1 - x0, side)), 0, 0).setDepth(-1000.5);
   houses('left', PAINTED.left, BAKERY.left);
   houses('right', WORLD.right, PAINTED.right);
   // Their roofs: flat roofs with parapets, air conditioners and chimneys (also over the plot for sale, which is
   // the side wall of the house behind it, see paintPlot).
   const roofline = (name: string, x0: number, x1: number, seed: number) =>
-    addArt(scene, x0, HOUSE_TOP - ROOFLINE_HEIGHT, paintTexture(scene, `${key}-roof-${name}`, x1 - x0, ROOFLINE_HEIGHT, (ctx) => {
+    x1 - x0 < 8 ? null : addArt(scene, x0, HOUSE_TOP - ROOFLINE_HEIGHT, paintTexture(scene, `${key}-roof-${name}`, x1 - x0, ROOFLINE_HEIGHT, (ctx) => {
       ctx.translate(0, -(HOUSE_TOP - ROOFLINE_HEIGHT));
       paintRoofline(ctx, 0, x1 - x0, seed);
       fadeRoof(ctx, x1 - x0, name === 'left' ? 'left' : 'right');
@@ -67,7 +67,7 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
     paintBakeryRoof(ctx);
   }), 0, 0).setDepth(-999.9);
 
-  // The bakery next door, and what stands in front of it on the pavement.
+  // The bakery, one plot out beyond the sidewalk cafe (see Cafe), and what stands in front of it on the pavement.
   addArt(scene, BAKERY.left, HOUSE_TOP, paintTexture(scene, `${key}-bakery`, BAKERY.width, HOUSE_HEIGHT, (ctx) => paintBakery(ctx, street)), 0, 0).setDepth(-1000);
   addArt(scene, BAKERY.left + 14, FACE_BOTTOM + 32, paintTexture(scene, 'bakery-pots', 120, 120, paintPots), 0, 110).setDepth(FACE_BOTTOM + 32);
   addArt(scene, BAKERY.left + 296, FACE_BOTTOM + 52, paintTexture(scene, 'bakery-board', 90, 140, paintChalkboard), 45, 134).setDepth(FACE_BOTTOM + 52);
@@ -97,13 +97,13 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
   [PAINTED.left, WORLD.right].forEach((x, i) =>
     addArt(
       scene,
-      x,
+      i === 0 ? x - 40 : x,
       ROOF.top,
-      paintTexture(scene, `${key}-fog-${i}`, EDGE, fogHeight, (ctx) => {
+      paintTexture(scene, `${key}-fog2-${i}`, EDGE + (i === 0 ? 40 : 0), fogHeight, (ctx) => {
         ctx.fillStyle = hGradient(
           ctx,
           0,
-          EDGE,
+          EDGE + (i === 0 ? 40 : 0),
           i === 0
             ? [
                 [0, `rgba(${FOG},1)`],
@@ -114,7 +114,7 @@ export function drawSurroundings(scene: Phaser.Scene, theme: CityTheme, street: 
                 [1, `rgba(${FOG},1)`],
               ],
         );
-        ctx.fillRect(0, 0, EDGE, fogHeight);
+        ctx.fillRect(0, 0, EDGE + 40, fogHeight);
       }),
       0,
       0,

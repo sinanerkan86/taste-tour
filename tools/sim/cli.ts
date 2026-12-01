@@ -177,6 +177,18 @@ console.table(
   })),
 );
 
+console.log('Sidewalk cafe and parking wings');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    opened: c.cafeOpened === null ? '-' : formatDuration(c.cafeOpened),
+    level: c.finalCafeLevel,
+    'share of income at the end (%)': Math.round(c.cafeShare * 1000) / 10,
+    'cafe upgrades (%)': Math.round(((c.purchasesByTarget.cafe ?? 0) / Math.max(c.purchases, 1)) * 100),
+    wings: c.finalWings,
+  })),
+);
+
 console.log('Final levels');
 console.table(
   result.cycles.map((c) =>

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
-import { CROSSWALK, DRIVEWAYS, LOT, LOT_SLOTS, PAINTED } from './layout';
+import { CROSSWALK, DRIVEWAYS, LOT, LOT_SLOTS, PAINTED, WING_DRIVEWAYS, WING_SLOTS } from './layout';
 import { type Ctx, addWideArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, roundRect, seeded, vGradient } from './paint';
 import type { StreetTheme } from './streetThemes';
 
@@ -64,8 +64,10 @@ function paintAsphalt(ctx: Ctx): void {
   ]);
   [
     [DRIVEWAYS.left.to, DRIVEWAYS.right.from],
-    [X0 - 10, DRIVEWAYS.left.from],
-    [DRIVEWAYS.right.to, X1 + 10],
+    [X0 - 10, WING_DRIVEWAYS.left.from],
+    [WING_DRIVEWAYS.left.to, DRIVEWAYS.left.from],
+    [DRIVEWAYS.right.to, WING_DRIVEWAYS.right.from],
+    [WING_DRIVEWAYS.right.to, X1 + 10],
   ].forEach(([a, b]) => ctx.fillRect(a, LOT.top, b - a, 12));
   ctx.fillStyle = vGradient(ctx, LOT.top + 12, LOT.top + 26, [
     [0, 'rgba(0,0,0,0.3)'],
@@ -101,62 +103,65 @@ function paintMarkings(ctx: Ctx, direction: 1 | -1): void {
     }
     ctx.stroke();
   }
-  // Slot lines between and at both ends of the row.
-  for (let i = 0; i <= LOT_SLOTS.length; i++) {
-    const x0 = LOT_SLOTS[0] - SLOT_WIDTH / 2 + i * SLOT_WIDTH;
-    paint(() => {
+  for (const row of [LOT_SLOTS, WING_SLOTS.left, WING_SLOTS.right]) {
+    // Slot lines between and at both ends of the row.
+    for (let i = 0; i <= row.length; i++) {
+      const x0 = row[0] - SLOT_WIDTH / 2 + i * SLOT_WIDTH;
+      paint(() => {
+        ctx.beginPath();
+        ctx.moveTo(perspectiveX(x0 - 3, LOT.slotTop, LOT.slotTop), LOT.slotTop);
+        ctx.lineTo(perspectiveX(x0 + 3, LOT.slotTop, LOT.slotTop), LOT.slotTop);
+        ctx.lineTo(perspectiveX(x0 + 3, LOT.slotTop, LOT.slotBottom), LOT.slotBottom);
+        ctx.lineTo(perspectiveX(x0 - 3, LOT.slotTop, LOT.slotBottom), LOT.slotBottom);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+    // The line that closes the row toward the aisle.
+    paint(() => ctx.fillRect(row[0] - SLOT_WIDTH / 2 - 3, LOT.slotTop - 3, SLOT_WIDTH * row.length + 6, 5));
+    // Wheel stops: concrete blocks with a lit top face, a front face, chamfered ends and reflective strips.
+    row.forEach((x) => {
+      const y = LOT.slotBottom - 8;
+      // Shadow thrown to the lower right.
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      roundRect(ctx, x - 38, y + 4, 92, 8, 4);
+      ctx.fill();
+      // Front face.
+      ctx.fillStyle = vGradient(ctx, y, y + 9, [
+        [0, '#bdb8ad'],
+        [1, '#7e7a71'],
+      ]);
+      roundRect(ctx, x - 42, y - 1, 84, 10, [1, 1, 4, 4]);
+      ctx.fill();
+      // Top face, a parallelogram going back with chamfered ends.
+      ctx.fillStyle = vGradient(ctx, y - 8, y, [
+        [0, '#d9d5cb'],
+        [1, '#ece9e1'],
+      ]);
       ctx.beginPath();
-      ctx.moveTo(perspectiveX(x0 - 3, LOT.slotTop, LOT.slotTop), LOT.slotTop);
-      ctx.lineTo(perspectiveX(x0 + 3, LOT.slotTop, LOT.slotTop), LOT.slotTop);
-      ctx.lineTo(perspectiveX(x0 + 3, LOT.slotTop, LOT.slotBottom), LOT.slotBottom);
-      ctx.lineTo(perspectiveX(x0 - 3, LOT.slotTop, LOT.slotBottom), LOT.slotBottom);
+      ctx.moveTo(x - 42, y);
+      ctx.lineTo(x - 36, y - 8);
+      ctx.lineTo(x + 36, y - 8);
+      ctx.lineTo(x + 42, y);
       ctx.closePath();
       ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fillRect(x - 36, y - 8, 72, 1.2);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x - 42, y + 8, 84, 1.4);
+      // Reflective strips set into the face.
+      ctx.fillStyle = '#e8b730';
+      [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 4));
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 1));
+      // Pitting in the concrete.
+      for (let i = 0; i < 10; i++) {
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x - 38 + random() * 76, y - 6 + random() * 13, 2, 1.2);
+      }
     });
+
   }
-  // The line that closes the row toward the aisle.
-  paint(() => ctx.fillRect(LOT_SLOTS[0] - SLOT_WIDTH / 2 - 3, LOT.slotTop - 3, SLOT_WIDTH * LOT_SLOTS.length + 6, 5));
-  // Wheel stops: concrete blocks with a lit top face, a front face, chamfered ends and reflective strips.
-  LOT_SLOTS.forEach((x) => {
-    const y = LOT.slotBottom - 8;
-    // Shadow thrown to the lower right.
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    roundRect(ctx, x - 38, y + 4, 92, 8, 4);
-    ctx.fill();
-    // Front face.
-    ctx.fillStyle = vGradient(ctx, y, y + 9, [
-      [0, '#bdb8ad'],
-      [1, '#7e7a71'],
-    ]);
-    roundRect(ctx, x - 42, y - 1, 84, 10, [1, 1, 4, 4]);
-    ctx.fill();
-    // Top face, a parallelogram going back with chamfered ends.
-    ctx.fillStyle = vGradient(ctx, y - 8, y, [
-      [0, '#d9d5cb'],
-      [1, '#ece9e1'],
-    ]);
-    ctx.beginPath();
-    ctx.moveTo(x - 42, y);
-    ctx.lineTo(x - 36, y - 8);
-    ctx.lineTo(x + 36, y - 8);
-    ctx.lineTo(x + 42, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillRect(x - 36, y - 8, 72, 1.2);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(x - 42, y + 8, 84, 1.4);
-    // Reflective strips set into the face.
-    ctx.fillStyle = '#e8b730';
-    [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 4));
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    [-26, 14].forEach((dx) => ctx.fillRect(x + dx, y + 1.5, 12, 1));
-    // Pitting in the concrete.
-    for (let i = 0; i < 10; i++) {
-      ctx.fillStyle = 'rgba(0,0,0,0.12)';
-      ctx.fillRect(x - 38 + random() * 76, y - 6 + random() * 13, 2, 1.2);
-    }
-  });
   // One-way arrows along the aisle, and dashes where people walk to the zebra.
   const arrowY = LOT.aisle - 46;
   for (let x = 220 - 300 * 3; x < X1 - 120; x += 300) {
@@ -192,25 +197,26 @@ function paintMarkings(ctx: Ctx, direction: 1 | -1): void {
 // Before it is bought: a gravel plot behind a builder's fence with a covered P sign.
 export const CLOSED_TOP = LOT.top - 60;
 
-export function addLotClosed(scene: Phaser.Scene): Phaser.GameObjects.Image[] {
+// With from/to it fences one parking wing instead of the whole lot (no P banner).
+export function addLotClosed(scene: Phaser.Scene, from = X0, to = X1, name = 'lot-closed'): Phaser.GameObjects.Image[] {
   const top = LOT.top + 12;
-  return addWideArt(scene, 'lot-closed', X0, X1, CLOSED_TOP, WALL_TOP + 24 - CLOSED_TOP, (ctx) => {
+  return addWideArt(scene, name, from, to, CLOSED_TOP, WALL_TOP + 24 - CLOSED_TOP, (ctx) => {
     ctx.translate(0, -CLOSED_TOP);
     const random = seeded(41);
     ctx.fillStyle = vGradient(ctx, top, WALL_TOP + 24, [
       [0, '#a49a88'],
       [1, '#b5ab97'],
     ]);
-    ctx.fillRect(X0, top, WORLD_W, WALL_TOP + 24 - top);
+    ctx.fillRect(from, top, to - from, WALL_TOP + 24 - top);
     for (let i = 0; i < 5000; i++) {
       const tone = random();
       ctx.fillStyle = tone < 0.4 ? 'rgba(80,70,55,0.25)' : tone < 0.8 ? 'rgba(255,250,235,0.25)' : 'rgba(120,110,95,0.4)';
-      ellipse(ctx, random() * WORLD_W + X0, top + random() * (WALL_TOP + 24 - top), 1.5 + random() * 2.5, 1 + random() * 1.5);
+      ellipse(ctx, random() * (to - from) + from, top + random() * (WALL_TOP + 24 - top), 1.5 + random() * 2.5, 1 + random() * 1.5);
       ctx.fill();
     }
     // Puddles and weeds.
     for (let i = 0; i < 4; i++) {
-      const x = X0 + 80 + random() * (WORLD_W - 160);
+      const x = from + 80 + random() * (to - from - 160);
       const y = LOT.aisle + random() * 140;
       ctx.fillStyle = radial(ctx, x, y, 0, 60, [
         [0, 'rgba(120,140,155,0.55)'],
@@ -220,7 +226,7 @@ export function addLotClosed(scene: Phaser.Scene): Phaser.GameObjects.Image[] {
       ctx.fill();
     }
     for (let i = 0; i < 26; i++) {
-      const x = random() * WORLD_W + X0;
+      const x = random() * (to - from) + from;
       const y = top + 70 + random() * (WALL_TOP - top - 60);
       ctx.strokeStyle = random() < 0.5 ? '#5d7f3a' : '#76954a';
       ctx.lineWidth = 2;
@@ -231,12 +237,12 @@ export function addLotClosed(scene: Phaser.Scene): Phaser.GameObjects.Image[] {
         ctx.stroke();
       }
     }
-    paintFence(ctx, top + 56);
+    paintFence(ctx, top + 56, from === X0 && to === X1);
   });
 }
 
 // Mesh panels on concrete feet along the plot.
-function paintFence(ctx: Ctx, base: number): void {
+function paintFence(ctx: Ctx, base: number, banner = true): void {
   const height = 84;
   for (let x = 6 - 118 * 7; x < X1; x += 118) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -266,6 +272,7 @@ function paintFence(ctx: Ctx, base: number): void {
     roundRect(ctx, x - 8, base - 10, 22, 12, 3);
     ctx.fill();
   }
+  if (!banner) return;
   // Banner on the fence: a big P under construction stripes.
   const bx = GAME_WIDTH / 2 - 120;
   const by = base - height + 8;

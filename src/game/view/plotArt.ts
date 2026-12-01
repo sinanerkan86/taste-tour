@@ -1,4 +1,4 @@
-import { FRONT, HUB, PIER, ROOF } from './layout';
+import { CAFE_HOUSE, FRONT, HUB, ROOF } from './layout';
 import { type Ctx, css, ellipse, floorShadow, hGradient, radial, roundRect, seeded, vGradient } from './paint';
 import type { StreetTheme } from './streetThemes';
 import { SLAB_DROP } from './terraceArt';
@@ -15,25 +15,38 @@ export const HOUSE_HEIGHT = FACE_BOTTOM - HOUSE_TOP;
 
 // --- The bakery ----------------------------------------------------------------------------
 
-export const BAKERY = { left: -50 - 440, right: -PIER - 2, width: 440 } as const;
+// The bakery stands one plot further out now, past the sidewalk cafe (CAFE_HOUSE, same size).
+export const BAKERY = { left: CAFE_HOUSE.left - 440, right: CAFE_HOUSE.left, width: 440 } as const;
 // Local y of the shop's parts (from HOUSE_TOP).
-const SHOP_TOP = HOUSE_HEIGHT - 318;
+export const SHOP_TOP = HOUSE_HEIGHT - 318;
 export const BAKERY_WINDOW = { x: 24, y: SHOP_TOP + 126, w: 250, h: 140 } as const;
 // Lit rectangles at night in world coordinates: the shop window, the door glass and two upper windows.
-export const BAKERY_LIGHTS: { x: number; y: number; w: number; h: number }[] = [
-  { x: BAKERY.left + BAKERY_WINDOW.x, y: HOUSE_TOP + BAKERY_WINDOW.y, w: BAKERY_WINDOW.w, h: BAKERY_WINDOW.h },
-  { x: BAKERY.left + 302, y: HOUSE_TOP + SHOP_TOP + 120, w: 86, h: 150 },
-  { x: BAKERY.left + 75, y: HOUSE_TOP + 330, w: 70, h: 180 },
-  { x: BAKERY.left + 295, y: HOUSE_TOP + 70, w: 70, h: 180 },
-];
+// Lit rectangles at night of a shop house whose left edge is at `left`: the upper windows, and with `ground` the
+// shop window and the door glass (the cafe lights its own ground floor, see Cafe).
+export function shopLights(left: number, ground = true): { x: number; y: number; w: number; h: number }[] {
+  return [
+    ...(ground
+      ? [
+          { x: left + BAKERY_WINDOW.x, y: HOUSE_TOP + BAKERY_WINDOW.y, w: BAKERY_WINDOW.w, h: BAKERY_WINDOW.h },
+          { x: left + 302, y: HOUSE_TOP + SHOP_TOP + 120, w: 86, h: 150 },
+        ]
+      : []),
+    { x: left + 75, y: HOUSE_TOP + 330, w: 70, h: 180 },
+    { x: left + 295, y: HOUSE_TOP + 70, w: 70, h: 180 },
+  ];
+}
+export const BAKERY_LIGHTS = shopLights(BAKERY.left);
+export const CAFE_LIGHTS = shopLights(CAFE_HOUSE.left, false);
 
-const CREAM = 0xf3e2c4;
-const TERRACOTTA = 0xb9583a;
+export const CREAM = 0xf3e2c4;
+export const TERRACOTTA = 0xb9583a;
 const MINT = 0x5fb9a3;
 const TEAL = 0x1f5b56;
-const GOLD = 0xe8b64a;
+export const GOLD = 0xe8b64a;
 
-export function paintBakery(ctx: Ctx, street: StreetTheme): void {
+// A shop house: plaster front with two upper floors and a ground floor drawn by `shop` (the bakery's own by
+// default; the sidewalk cafe passes its own, with a cup on the medallions).
+export function paintBakery(ctx: Ctx, street: StreetTheme, shop: (ctx: Ctx, random: () => number) => void = paintShop, medallion: (ctx: Ctx, cx: number, cy: number) => void = paintMedallion): void {
   const w = BAKERY.width;
   const h = HOUSE_HEIGHT;
   const random = seeded(street.facadeColor + 5);
@@ -83,8 +96,8 @@ export function paintBakery(ctx: Ctx, street: StreetTheme): void {
     paintFlatWindow(ctx, 110, top, 70, 180, random);
     paintFlatWindow(ctx, 330, top, 70, 180, random);
   });
-  paintMedallion(ctx, 220, 188);
-  paintMedallion(ctx, 220, 448);
+  medallion(ctx, 220, 188);
+  medallion(ctx, 220, 448);
   // A string of little flags between the two upper windows of the middle floor.
   paintBunting(ctx, 110, 330 + 196, 330, 330 + 196);
   // Floor line between the two upper floors and above the shop.
@@ -100,7 +113,7 @@ export function paintBakery(ctx: Ctx, street: StreetTheme): void {
     ctx.fillRect(0, y + 16, w, 3);
   });
 
-  paintShop(ctx, random);
+  shop(ctx, random);
 
   // Plinth where the building meets the pavement.
   ctx.fillStyle = vGradient(ctx, h - 28, h, [

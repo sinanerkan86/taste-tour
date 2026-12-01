@@ -144,6 +144,43 @@ export const VALET = {
   extraBillBonus: 0.1,
 };
 
+// Parking wings: two more lots beside the first one, across the street (GDD 13). Each is bought once
+// (the left one first) once the lot is big enough; it adds parking and raises the drivers per second
+// by `rateBonus` of the lot's own rate. The right wing is an EV charging corner (guests who charge
+// stay for a coffee, so their bills grow a little), the left one a shaded lot with a kiosk.
+export const WING_IDS = ['left', 'right'] as const;
+export type WingId = (typeof WING_IDS)[number];
+export const PARKING_WINGS: Record<WingId, { minParkingLevel: number; cost: number; rateBonus: number; extraBillBonus: number }> = {
+  left: { minParkingLevel: 10, cost: 4e7, rateBonus: 0.2, extraBillBonus: 0 },
+  right: { minParkingLevel: 20, cost: 6e9, rateBonus: 0.25, extraBillBonus: 0.05 },
+};
+
+// Sidewalk cafe: a coffee bar on the left plot (GDD 13). A third income line like delivery: it does not
+// use the restaurant's sections. Passers-by stop for a coffee or a pastry, a bill is a share of a
+// dine-in bill. It has a coffee rush in the restaurant's morning and is closed when the restaurant is.
+export const CAFE = {
+  unlockCost: 3e7,
+  // Customers per second at level 1, then the level curve like the parking lot.
+  baseRate: 0.07,
+  baseCost: 6e3,
+  costGrowth: 1.33,
+  // A cafe bill is this share of a dine-in bill.
+  billFraction: 0.3,
+  // Arrivals in the morning phase are multiplied by this.
+  morningFactor: 2,
+  // The Barista's special (while the game is open, never offline): a gap between specials, how long the
+  // cup waits over the cafe, and what it pays in seconds of income (grows with the level up to the cap).
+  special: {
+    firstGapSeconds: 75,
+    gapSeconds: { min: 300, max: 420 },
+    expireSeconds: 45,
+    baseSeconds: 25,
+    secondsPerLevel: 0.6,
+    maxSeconds: 60,
+    adMultiplier: 2,
+  },
+};
+
 // Roof terrace: open-air tables above the dining room. Its seats add to the dining room's seating
 // rate (not a seventh section: the slowest-link rule is unchanged) and guests who came for the view
 // spend more, so it widens the seating and raises the average bill (GDD 5).

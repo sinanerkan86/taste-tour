@@ -2,6 +2,7 @@ import { BUS_STOP, MILESTONE_BONUS } from './config';
 import { levelCost, scaledValue } from './formulas';
 import { incomeMultiplier } from './bonuses';
 import { cateringIncomePerSecond } from './courierHub';
+import { baristaIncomePerSecond } from './cafe';
 import { billPerCustomer, boostMultiplier, incomePerSecond, sectionRates, throughput, type EconomyState } from './state';
 import { MAX_LEVELS_PER_BUY, costScale, planLevels, sectionCostScale, spend, type BuyAmount, type BuyPlan } from './actions';
 
@@ -40,9 +41,9 @@ export function busIncomePerSecond(state: EconomyState): number {
   return busFlow(state).ridersPerSecond * billPerCustomer(state) * incomeMultiplier(state) * BUS_STOP.billFraction;
 }
 
-// Income per second while the game is open: the steady income plus the buses and the hub's catering orders on average.
+// Income per second while the game is open: the steady income plus the buses, the hub's catering orders and the cafe's Barista specials on average.
 export function activeIncomePerSecond(state: EconomyState): number {
-  return incomePerSecond(state) + busIncomePerSecond(state) * boostMultiplier(state) + cateringIncomePerSecond(state);
+  return incomePerSecond(state) + busIncomePerSecond(state) * boostMultiplier(state) + cateringIncomePerSecond(state) + baristaIncomePerSecond(state);
 }
 
 // Opening the stop is its first level; after that each level costs like a section level.

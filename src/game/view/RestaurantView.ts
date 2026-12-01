@@ -56,6 +56,7 @@ import { StreetLife } from './StreetLife';
 import { ParkingLot } from './ParkingLot';
 import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
+import { Cafe } from './Cafe';
 import { CourierHub } from './CourierHub';
 import { Skyline } from './Skyline';
 import { PANTRY_CRATES, SHELF, carriedCrateTexture, pantryShelfTexture } from './pantryArt';
@@ -124,11 +125,14 @@ export interface ViewState {
   parking: {
     level: number;
     valet: boolean;
+    // Parking wings owned (0, 1 left, 2 both).
+    wings: number;
     // Share of customers who come by car.
     carShare: number;
   };
   busStopLevel: number;
   hubLevel: number;
+  cafeLevel: number;
   // The pantry shelf: shown once the pantry is open, its crates follow the stock share (0 to 1).
   pantry: { open: boolean; share: number };
   terrace: {
@@ -336,6 +340,8 @@ export class RestaurantView {
   private readonly busStop: BusStop;
   // The courier hub on the right plot (couriers ride its scooters once it is open).
   readonly hub: CourierHub;
+  // The sidewalk cafe on the left plot.
+  readonly cafe: Cafe;
   private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
@@ -364,6 +370,12 @@ export class RestaurantView {
     });
     this.surroundings = drawSurroundings(scene, theme, theme.street);
     this.hub = new CourierHub(scene, theme, theme.street, this.streetLife);
+    this.cafe = new Cafe(scene, theme, theme.street);
+    this.streetLife.walkerStop = {
+      chance: () => this.cafe.stopChance,
+      approachX: () => this.cafe.approachX,
+      visit: (person) => this.cafe.visit(person),
+    };
     this.skyline = new Skyline(scene, theme, theme.id ?? 'istanbul');
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.lot.destroy());
     this.busStop = new BusStop(scene, theme.street, this.streetLife, {
@@ -407,9 +419,10 @@ export class RestaurantView {
     this.flow = computeFlow(state);
     this.syncStaff(this.flow);
     this.syncDelivery(this.flow, wasStarted);
-    this.lot.sync(state.parking.level, state.parking.valet, wasStarted);
+    this.lot.sync(state.parking.level, state.parking.valet, state.parking.wings, wasStarted);
     this.surroundings.setHubClosed(state.hubLevel <= 0, wasStarted);
     this.hub.sync(state.hubLevel, wasStarted, this.flow.couriers);
+    this.cafe.sync(state.cafeLevel, wasStarted);
     this.busStop.sync(state.busStopLevel, wasStarted);
     this.syncPantry(state.pantry);
     this.terrace.sync(state.terrace.level, state.terrace.roofBar, wasStarted);
@@ -445,6 +458,8 @@ export class RestaurantView {
 
   // The "Closed" sign hanging in the doorway: pass its text while closed, null while open.
   setClosedSign(label: string | null): void {
+    // The sidewalk cafe keeps the restaurant's hours: shutter down at night, chairs stacked.
+    this.cafe.setOpenHours(label === null, true);
     if (label === null) {
       if (!this.closedSign) return;
       const sign = this.closedSign;
@@ -547,6 +562,8 @@ export class RestaurantView {
   private flickerLamps(time: number): void {
     this.daylight.flicker(time, this.lamps);
     this.hub.setLamps(this.lamps, time);
+    this.cafe.setLamps(this.lamps, time);
+    this.lot.setLamps(this.lamps, time);
   }
 
   // How busy the street is: 1 normal, more in a rush (more passers-by and traffic).

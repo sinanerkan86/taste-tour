@@ -1,4 +1,4 @@
-import { type Ctx, css, ellipse, hGradient, radial, rgba, roundRect, seeded, shade, vGradient } from './paint';
+import { type Ctx, css, ellipse, hGradient, radial, rgba, seeded, shade, vGradient } from './paint';
 import type { CityTheme } from './themes';
 
 // The panorama behind and beside the building, painted like a hand-crafted illustration: layers of
@@ -164,14 +164,22 @@ export function planCity(theme: CityTheme, cityId: string): Plan {
 const LEAF: Record<TreeKind, number> = { round: 0x4f8a3c, palm: 0x4a8a3a, cypress: 0x2f6a3a, pine: 0x3f6e34, cherry: 0xf0b4c8 };
 
 // The windows of a lot as a grid, each lit or dark, from the lot's own seed (so the glow layer finds the same ones).
-function windows(lot: Lot, lit: number): { x: number; y: number; lit: boolean }[] {
+interface Window {
+  x: number;
+  y: number;
+  lit: boolean;
+  floor: number;
+  col: number;
+}
+
+function windows(lot: Lot, lit: number): Window[] {
   const random = seeded(lot.seed + 7);
-  const result: { x: number; y: number; lit: boolean }[] = [];
+  const result: Window[] = [];
   const step = 16 + (lot.seed % 6);
   const rowStep = 21 + (lot.seed % 5);
   const bottom = Math.min(lot.base, lot.top + 220 + (lot.row === 4 ? 0 : 160));
-  for (let y = lot.top + 18; y < bottom - 12; y += rowStep) {
-    for (let x = lot.x + 9; x < lot.x + lot.w - 12; x += step) result.push({ x, y, lit: random() < lit });
+  for (let y = lot.top + 18, floor = 0; y < bottom - 12; y += rowStep, floor++) {
+    for (let x = lot.x + 9, col = 0; x < lot.x + lot.w - 12; x += step, col++) result.push({ x, y, lit: random() < lit, floor, col });
   }
   return result;
 }
@@ -481,25 +489,35 @@ function drawRoof(ctx: Ctx, lot: Lot, plan: Plan, sky: number, haze: number): vo
 
 // Paints every lot that touches [left, right] (the strip being painted), row by row, with the water between the
 // far shore and the nearer rows for coastal cities.
+// One row's lots (bodies, roofs, trees) in their own colours, without the haze between the rows.
+function paintRow(ctx: Ctx, plan: Plan, theme: CityTheme, r: number, left: number, right: number): void {
+  const sky = theme.sky;
+  const haze = ROWS[r].haze;
+  plan.lots
+    .filter((lot) => lot.row === r && lot.x + lot.w + 140 > left && lot.x - 140 < right)
+    .forEach((lot) => {
+      if (lot.kind === 'tree' || lot.kind === 'park') {
+        paintGreen(ctx, lot, haze, sky);
+        return;
+      }
+      drawBody(ctx, { ...lot, base: footOf(lot, plan) }, haze, sky);
+      drawRoof(ctx, lot, plan, sky, haze);
+    });
+}
+
+// Far rows end at the water line, so the sea reads as lying in front of the far shore.
+function footOf(lot: Lot, plan: Plan): number {
+  return lot.row === 0 && plan.water ? plan.water.top + 2 : lot.base;
+}
+
+// Paints every lot that touches [left, right] (the strip being painted), row by row, with the water between the
+// far shore and the nearer rows for coastal cities.
 export function paintPanorama(ctx: Ctx, plan: Plan, theme: CityTheme, left: number, right: number): void {
   const sky = theme.sky;
-  const rows = [0, 1, 2, 3, 4];
   const hills = plan.profile.hills;
   if (hills !== null) paintHills(ctx, hills, sky, left, right, theme.wall);
-  rows.forEach((r) => {
-    const haze = ROWS[r].haze;
-    plan.lots
-      .filter((lot) => lot.row === r && lot.x + lot.w + 140 > left && lot.x - 140 < right)
-      .forEach((lot) => {
-        if (lot.kind === 'tree' || lot.kind === 'park') {
-          paintGreen(ctx, lot, haze, sky);
-          return;
-        }
-        // Far rows end at the water line, so the sea reads as lying in front of the far shore.
-        const foot = r === 0 && plan.water ? plan.water.top + 2 : lot.base;
-        drawBody(ctx, { ...lot, base: foot }, haze, sky);
-        drawRoof(ctx, lot, plan, sky, haze);
-      });
+  [0, 1, 2, 3, 4].forEach((r) => {
+    paintRow(ctx, plan, theme, r, left, right);
     if (r === 0 && plan.water) paintWater(ctx, plan.water, sky, left, right);
     // Haze between the rows: a soft veil, thicker toward the back.
     ctx.fillStyle = vGradient(ctx, ROWS[r].top[0] - 40, ROWS[r].top[1] + 120, [
@@ -583,27 +601,72 @@ function paintWater(ctx: Ctx, water: { top: number; bottom: number }, sky: numbe
   ctx.fillRect(left, water.top, right - left, 12);
 }
 
-// Soft glows of the lit windows (painted for additive blending at night). Same windows as the body paint.
-export function paintWindowGlow(ctx: Ctx, plan: Plan, left: number, right: number): void {
-  plan.lots
-    .filter((lot) => lot.kind !== 'tree' && lot.kind !== 'park' && lot.x + lot.w > left - 20 && lot.x < right + 20)
-    .forEach((lot) => {
-      windows(lot, litShare(lot)).forEach((win) => {
-        if (!win.lit) return;
-        // The glows lie over everything, so only windows that really show: above the terrace's parapet beside and
-        // behind the building, and above the plots' roofs elsewhere.
-        const besideBuilding = win.x > -60 && win.x < 1140;
-        if (besideBuilding ? win.y > -304 : win.y > 70) return;
-        ctx.fillStyle = radial(ctx, win.x + 2.5, win.y + 4, 0, 10, [
-          [0, `rgba(255,214,140,${lot.row <= 1 ? 0.3 : 0.5})`],
-          [1, 'rgba(255,214,140,0)'],
-        ]);
-        ctx.fillRect(win.x - 9, win.y - 7, 23, 22);
-        ctx.fillStyle = 'rgba(255,236,190,0.95)';
-        ctx.fillRect(win.x, win.y, 5, 8);
+// How lit a floor of a building is at night: some floors dark, some fully lit, others with a share of rooms lit; a few
+// rooms have the cool blue of a television. Decided per floor from the building's own seed.
+function nightFloor(lot: Lot, floor: number): { share: number; cool: number } {
+  const random = seeded(lot.seed * 31 + floor * 977 + 5);
+  const roll = random();
+  if (roll < 0.3) return { share: 0, cool: 0 };
+  if (roll < 0.55) return { share: 1, cool: 0.1 };
+  return { share: 0.25 + random() * 0.45, cool: 0.14 };
+}
+
+// The lit windows of the city at night, as a layer of their own (transparent where nothing is lit). Painted from the
+// same windows as the daytime buildings, clipped to each building's own face, and hidden wherever a nearer row's
+// building, roof or tree stands in front (the nearer rows are painted as masks and erase what lies behind them),
+// so no light ever shows in the sky, over the water or on a tree.
+export function paintNightWindows(ctx: Ctx, plan: Plan, theme: CityTheme, left: number, right: number): void {
+  const mask = document.createElement('canvas');
+  mask.width = ctx.canvas.width;
+  mask.height = ctx.canvas.height;
+  const maskCtx = mask.getContext('2d') as Ctx;
+  // The farthest row (hazy, nearly the colour of the sky at night) has no lit windows: they would seem to float.
+  const brightness = [0, 0.62, 0.8, 0.95, 1];
+  [0, 1, 2, 3, 4].forEach((r) => {
+    if (r > 0) {
+      // Erase the windows of the rows behind wherever this row's buildings, roofs and trees are.
+      maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+      maskCtx.clearRect(0, 0, mask.width, mask.height);
+      maskCtx.setTransform(ctx.getTransform());
+      paintRow(maskCtx, plan, theme, r, left, right);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.drawImage(mask, 0, 0);
+      ctx.restore();
+    }
+    plan.lots
+      .filter((lot) => r > 0 && lot.row === r && lot.kind !== 'tree' && lot.kind !== 'park' && lot.x + lot.w > left - 20 && lot.x < right + 20)
+      .forEach((lot) => {
+        const foot = footOf(lot, plan);
+        // The next building in the row stands in front of the edge of this one.
+        const next = plan.lots.find((other) => other.row === r && other.x > lot.x);
+        const width = next ? Math.min(lot.w, next.x - lot.x) : lot.w;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(lot.x, lot.top, width, foot - lot.top);
+        ctx.clip();
+        const grid = windows(lot, 0);
+        const floors = new Map<number, { share: number; cool: number }>();
+        grid.forEach((win) => {
+          // The lights only show where the layer lies above everything else: above the terrace's parapet beside and
+          // behind the building, and above the plots' roofs elsewhere.
+          const besideBuilding = win.x > -60 && win.x < 1140;
+          if (besideBuilding ? win.y > -304 : win.y > 70) return;
+          if (!floors.has(win.floor)) floors.set(win.floor, nightFloor(lot, win.floor));
+          const floor = floors.get(win.floor)!;
+          const random = seeded(lot.seed + win.floor * 131 + win.col * 17 + 3);
+          if (random() >= floor.share) return;
+          const cool = random() < floor.cool;
+          const alpha = brightness[r];
+          ctx.fillStyle = cool ? `rgba(150,196,255,${0.2 * alpha})` : `rgba(255,200,120,${0.22 * alpha})`;
+          ctx.fillRect(win.x - 1.5, win.y - 1.5, 8, 11);
+          ctx.fillStyle = cool ? `rgba(176,214,255,${0.95 * alpha})` : `rgba(255,226,160,${0.95 * alpha})`;
+          ctx.fillRect(win.x, win.y, 5, 8);
+        });
+        ctx.restore();
       });
-    });
-  void roundRect;
+  });
 }
 
 // A tree for the swaying sprites: painted with a light veil of haze, standing on (x, baseY).

@@ -21,14 +21,15 @@ import {
   shareAtTier,
   type ExpenseId,
   type SavingsId,
-  VALET,
+  CAFE,
+  cafeBuyPlan,
+  cafeRate,
   ROOF_BAR,
   arrivals,
   canBuyRoofBar,
   roofBarCost,
   seatingSplit,
   terraceBuyPlan,
-  canBuyValet,
   parkingBuyPlan,
   BUS_STOP,
   COURIER_HUB,
@@ -38,7 +39,6 @@ import {
   hubRateMultiplier,
   busFlow,
   busStopBuyPlan,
-  valetCost,
   deliveryBuyPlan,
   deliveryFlow,
   offlineCapSeconds,
@@ -77,7 +77,7 @@ import { FONT, GAME_WIDTH, LAYOUT, PALETTE, toCss } from '../config';
 import { adIcon } from '../ads/AdService';
 import { DISH_COLORS, SECTION_COLORS } from '../colors';
 import { BUTTON_STYLES, Button } from './Button';
-import { busStopIcon, hubIcon, savingsIcon, pantryIcon, deliveryIcon, dishIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, terraceIcon, valetIcon } from './icons';
+import { busStopIcon, cafeIcon, hubIcon, savingsIcon, pantryIcon, deliveryIcon, dishIcon, lockIcon, parkingIcon, progressIcon, roofBarIcon, sectionIcon, terraceIcon } from './icons';
 import { ART_RES, paintTexture, roundRect, vGradient } from '../view/paint';
 import { card, outlined } from './style';
 import { saveSettings, settings } from '../settings';
@@ -95,7 +95,7 @@ const PROGRESS_BAR = { width: 360, height: 18 };
 export type Tab = 'restaurant' | 'menu' | 'lab' | 'expand';
 const TABS: Tab[] = ['restaurant', 'menu', 'lab', 'expand'];
 // A part of the restaurant the player tapped in the scene: its upgrade rows open in the drawer.
-export type Spot = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub';
+export type Spot = SectionId | 'parking' | 'busStop' | 'terrace' | 'hub' | 'cafe';
 type Mode = { kind: 'closed' } | { kind: 'tab'; tab: Tab } | { kind: 'spot'; spot: Spot };
 // What the drawer shows when closed: the tab strip.
 export const PANEL_STRIP = 20 + TAB_HEIGHT + 24;
@@ -525,7 +525,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   private readonly safeRow: UpgradeRow;
   private readonly deliveryRow: UpgradeRow;
   private readonly parkingRow: UpgradeRow;
-  private readonly valetRow: UpgradeRow;
+  private readonly cafeRow: UpgradeRow;
   private readonly busStopRow: UpgradeRow;
   private readonly hubRow: UpgradeRow;
   private readonly terraceRow: UpgradeRow;
@@ -552,9 +552,11 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     onBuySafe: () => void,
     onBuyDelivery: () => void,
     onBuyParking: () => void,
-    onBuyValet: () => void,
+    // The parking row opens a dialog with the valet service and the two wings.
+    onOpenParking: () => void,
     onBuyBusStop: () => void,
     onBuyHub: () => void,
+    onBuyCafe: () => void,
     onBuyTerrace: () => void,
     onBuyRoofBar: () => void,
     // The Savings row opens a dialog with the three tracks.
@@ -615,10 +617,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     );
     this.deliveryRow = new UpgradeRow(scene, rowY(SECTION_IDS.length), onBuyDelivery);
     this.safeRow = new UpgradeRow(scene, rowY(SECTION_IDS.length + 1), onBuySafe);
-    this.parkingRow = new UpgradeRow(scene, rowY(0), onBuyParking);
-    this.valetRow = new UpgradeRow(scene, rowY(1), onBuyValet);
-    this.busStopRow = new UpgradeRow(scene, rowY(2), onBuyBusStop);
-    this.hubRow = new UpgradeRow(scene, rowY(3), onBuyHub);
+    this.parkingRow = new UpgradeRow(scene, rowY(0), onBuyParking, undefined, onOpenParking);
+    this.busStopRow = new UpgradeRow(scene, rowY(1), onBuyBusStop);
+    this.hubRow = new UpgradeRow(scene, rowY(2), onBuyHub);
+    this.cafeRow = new UpgradeRow(scene, rowY(3), onBuyCafe);
     this.terraceRow = new UpgradeRow(scene, rowY(4), onBuyTerrace);
     this.roofBarRow = new UpgradeRow(scene, rowY(5), onBuyRoofBar);
     this.savingsRow = new UpgradeRow(scene, rowY(6), onOpenSavings, undefined, onOpenSavings);
@@ -634,7 +636,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
         lineSpacing: 6,
       })
       .setOrigin(0.5);
-    this.add([...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.hubRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows, this.labInfo]);
+    this.add([...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows, this.labInfo]);
 
     this.applyMode();
     scene.add.existing(this);
@@ -642,7 +644,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
 
   // Rows each spot opens: the section and what belongs to the same place.
   private spotRows(spot: Spot): UpgradeRow[] {
-    if (spot === 'parking') return [this.parkingRow, this.valetRow];
+    if (spot === 'parking') return [this.parkingRow];
+    if (spot === 'cafe') return [this.cafeRow];
     if (spot === 'busStop') return [this.busStopRow];
     if (spot === 'hub') return [this.hubRow];
     if (spot === 'terrace') return [this.terraceRow, this.roofBarRow];
@@ -754,8 +757,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.parkingRow.pulse();
   }
 
-  pulseValet(): void {
-    this.valetRow.pulse();
+  pulseCafe(): void {
+    this.cafeRow.pulse();
   }
 
   pulseBusStop(): void {
@@ -812,8 +815,8 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.sectionRows.forEach((row, i) => row.setHinted(hints.has(SECTION_IDS[i])));
     this.deliveryRow.setHinted(hints.has('delivery'));
     this.safeRow.setHinted(hints.has('safe'));
-    this.parkingRow.setHinted(hints.has('parking'));
-    this.valetRow.setHinted(hints.has('valet'));
+    this.parkingRow.setHinted(hints.has('parking') || hints.has('valet') || hints.has('wing'));
+    this.cafeRow.setHinted(hints.has('cafe'));
     this.busStopRow.setHinted(hints.has('busStop'));
     this.hubRow.setHinted(hints.has('hub'));
     this.terraceRow.setHinted(hints.has('terrace'));
@@ -827,7 +830,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     const open = this.mode.kind === 'tab' ? this.mode.tab : null;
     const h = this.hints;
     const restaurant = SECTION_IDS.some((id) => h.has(id)) || h.has('delivery') || h.has('safe');
-    const expand = h.has('parking') || h.has('valet') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id));
+    const expand = h.has('parking') || h.has('valet') || h.has('wing') || h.has('cafe') || h.has('busStop') || h.has('hub') || h.has('terrace') || h.has('roofBar') || SAVINGS_IDS.some((id) => h.has(id));
     this.hintDots.restaurant.setVisible(restaurant && open !== 'restaurant');
     this.hintDots.menu.setVisible(h.has('pantry') && open !== 'menu');
     this.hintDots.expand.setVisible(expand && open !== 'expand');
@@ -836,7 +839,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   // Shows the rows of the current mode at their places and hides the rest.
   private applyMode(): void {
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
-    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.valetRow, this.busStopRow, this.hubRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows];
+    const all = [...this.sectionRows, this.deliveryRow, this.safeRow, this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.terraceRow, this.roofBarRow, this.savingsRow, ...this.dishRows, this.pantryRow, ...this.labRows];
     all.forEach((row) => row.setVisible(false));
     this.labInfo.setVisible(false);
     const mode = this.mode;
@@ -849,7 +852,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       shown = this.pantryShown ? [this.pantryRow, ...this.dishRows] : this.dishRows;
     }
     else if (tab === 'lab') shown = this.labRows;
-    else if (tab === 'expand') shown = [this.parkingRow, this.valetRow, this.busStopRow, this.hubRow, this.terraceRow, this.roofBarRow, this.savingsRow];
+    else if (tab === 'expand') shown = [this.parkingRow, this.busStopRow, this.hubRow, this.cafeRow, this.terraceRow, this.roofBarRow, this.savingsRow];
     else if (mode.kind === 'spot') shown = this.spotRows(mode.spot);
     shown.forEach((row, i) => row.setVisible(true).setY(rowY(i)));
     this.labInfo.setVisible(tab === 'lab');
@@ -866,7 +869,7 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.labBadge.setVisible(labNeedsAttention(state));
     const mode = this.mode;
     if (mode.kind === 'spot') {
-      if (mode.spot === 'parking' || mode.spot === 'busStop' || mode.spot === 'terrace' || mode.spot === 'hub') this.refreshExpand(state);
+      if (mode.spot === 'parking' || mode.spot === 'busStop' || mode.spot === 'terrace' || mode.spot === 'hub' || mode.spot === 'cafe') this.refreshExpand(state);
       else this.refreshSections(state);
     } else if (mode.kind === 'tab') {
       if (mode.tab === 'restaurant') this.refreshSections(state);
@@ -1004,8 +1007,9 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       detail:
         level === 0
           ? t('row.parkingClosed')
-          : t('row.parkingRate', { rate: formatNumber(a.parking, 2), bonus: Math.round((a.billMultiplier - 1) * 100) }) +
+          : t('row.parkingDetail', { rate: formatNumber(a.parking, 2), bonus: Math.round((a.billMultiplier - 1) * 100) }) +
             milestoneText(level, MILESTONE_BONUS.section),
+      tag: level > 0 && (!state.valet || state.wings < 2) ? { text: t('row.parkingExtras'), color: PALETTE.success } : null,
       buttonLabel: formatNumber(cost),
       buttonIcon: true,
       affordable: state.money >= cost,
@@ -1014,27 +1018,9 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       icon: parkingIcon(this.scene),
       locked: false,
     });
-    const rate = Math.round((VALET.rateMultiplier - 1) * 100);
-    const valetPrice = valetCost(state);
-    const open = canBuyValet(state);
-    this.valetRow.render({
-      title: t('row.valet'),
-      level: '',
-      detail: state.valet
-        ? t('row.valetOwned', { rate })
-        : open
-          ? t('row.valetOffer', { rate })
-          : t('row.valetLocked', { level: VALET.minParkingLevel }),
-      buttonLabel: state.valet ? t('row.owned') : formatNumber(valetPrice),
-      buttonIcon: !state.valet,
-      affordable: open && state.money >= valetPrice,
-      buyable: open,
-      highlight: false,
-      icon: valetIcon(this.scene),
-      locked: !state.valet && !open,
-    });
     this.refreshBusStop(state);
     this.refreshHub(state);
+    this.refreshCafe(state);
     this.refreshTerrace(state);
     this.refreshSavings(state);
   }
@@ -1162,6 +1148,27 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
       icon: busStopIcon(this.scene),
       locked: false,
       tag: seatsFull ? { text: t('row.seatsFull'), color: 0xd9822b } : null,
+    });
+  }
+
+  // The sidewalk cafe: one tap rents the plot, then levels follow the buy amount.
+  private refreshCafe(state: EconomyState): void {
+    const { levels, cost } = cafeBuyPlan(state, settings.buyAmount);
+    const level = state.cafeLevel;
+    this.cafeRow.render({
+      title: t('row.cafe'),
+      level: level > 0 ? levelText(level, levels) : '',
+      detail:
+        level === 0
+          ? t('row.cafeClosed')
+          : t('row.cafeRate', { rate: formatNumber(cafeRate(state), 2), bill: Math.round(CAFE.billFraction * 100) }) + milestoneText(level, MILESTONE_BONUS.section),
+      buttonLabel: formatNumber(cost),
+      buttonIcon: true,
+      affordable: state.money >= cost,
+      buyable: true,
+      highlight: false,
+      icon: cafeIcon(this.scene),
+      locked: false,
     });
   }
 

@@ -1880,3 +1880,112 @@ export function savingsIcon(scene: Phaser.Scene): string {
     }),
   );
 }
+
+export const CAFE_COLOR = 0x8a4a2a;
+
+// A latte cup with a foam heart under a striped awning.
+export function cafeIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-cafe', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, CAFE_COLOR, (c) => {
+      // Awning.
+      for (let i = 0; i < 5; i++) {
+        c.fillStyle = i % 2 === 0 ? '#d8342a' : '#f6e7c8';
+        c.beginPath();
+        c.moveTo(-26 + i * 10.4, -24);
+        c.lineTo(-15.6 + i * 10.4, -24);
+        c.lineTo(-14 + i * 10.4, -12);
+        c.lineTo(-27.6 + i * 10.4, -12);
+        c.closePath();
+        c.fill();
+      }
+      // Cup and saucer.
+      c.fillStyle = '#fffaf0';
+      c.beginPath();
+      c.moveTo(-17, -4);
+      c.lineTo(15, -4);
+      c.quadraticCurveTo(14, 18, -1, 18);
+      c.quadraticCurveTo(-16, 18, -17, -4);
+      c.fill();
+      outline(c);
+      c.strokeStyle = '#fffaf0';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(16, 5, 7, -Math.PI / 2, Math.PI / 2);
+      c.stroke();
+      c.fillStyle = '#6a3f1e';
+      ellipse(c, -1, -3, 15, 4);
+      c.fill();
+      c.fillStyle = '#fff3e0';
+      c.beginPath();
+      c.moveTo(-1, 2);
+      c.bezierCurveTo(-9, -3, -5, -8, -1, -5);
+      c.bezierCurveTo(3, -8, 7, -3, -1, 2);
+      c.fill();
+      c.fillStyle = '#c98a4a';
+      roundRect(c, -24, 20, 48, 4, 2);
+      c.fill();
+    }),
+  );
+}
+
+export const WING_LEFT_COLOR = 0x3f7a34;
+
+// A shaded lot: a round tree over a parked car's roof.
+export function wingLeftIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-wing-left', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, WING_LEFT_COLOR, (c) => {
+      c.fillStyle = '#7a4e2a';
+      c.fillRect(-3, 2, 6, 18);
+      c.fillStyle = vGradient(c, -26, 8, [
+        [0, '#8fd06a'],
+        [1, '#3f8a34'],
+      ]);
+      ellipse(c, 0, -10, 22, 18);
+      c.fill();
+      outline(c);
+      c.fillStyle = '#e8e8e8';
+      roundRect(c, -22, 16, 44, 9, 4);
+      c.fill();
+      c.fillStyle = '#4a6a84';
+      roundRect(c, -12, 12, 24, 8, 3);
+      c.fill();
+    }),
+  );
+}
+
+export const WING_RIGHT_COLOR = 0x2a8a6a;
+
+// An EV charging corner: a charger post with a lightning bolt.
+export function wingRightIcon(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'icon-wing-right', ICON_SIZE, ICON_SIZE, (ctx) =>
+    badge(ctx, WING_RIGHT_COLOR, (c) => {
+      c.fillStyle = vGradient(c, -24, 24, [
+        [0, '#ffffff'],
+        [1, '#cfd8dc'],
+      ]);
+      roundRect(c, -12, -24, 24, 46, 6);
+      c.fill();
+      outline(c);
+      c.fillStyle = '#2e3a40';
+      roundRect(c, -8, -19, 16, 14, 3);
+      c.fill();
+      c.fillStyle = '#6dffb0';
+      c.beginPath();
+      c.moveTo(1, -18);
+      c.lineTo(-5, -10);
+      c.lineTo(-1, -10);
+      c.lineTo(-3, -5);
+      c.lineTo(4, -13);
+      c.lineTo(0, -13);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = '#2e3a40';
+      c.lineWidth = 3;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(12, -2);
+      c.quadraticCurveTo(26, 4, 20, 20);
+      c.stroke();
+    }),
+  );
+}

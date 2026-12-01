@@ -39,7 +39,14 @@ import {
   earn,
   activeIncomePerSecond,
   dayAverageBonusPerSecond,
+  cafeAverageFactor,
   busFlow,
+  cafeCost,
+  cafeIncomePerSecond,
+  baristaIncomePerSecond,
+  canBuyWing,
+  nextWing,
+  wingCost,
   canOpenHub,
   cateringIncomePerSecond,
   hubCost,
@@ -158,6 +165,11 @@ export interface CycleResult {
   // Courier hub: when it opened, its level and the share of income the catering orders bring at the end.
   hubOpened: number | null;
   finalHubLevel: number;
+  // Sidewalk cafe: when it opened, its level, its share of the active income at the end (specials included), and the parking wings owned.
+  cafeOpened: number | null;
+  finalCafeLevel: number;
+  cafeShare: number;
+  finalWings: number;
   cateringShare: number;
   // Supplier tier at the end of the cycle and the time its first upgrade was bought.
   finalSupplier: number;
@@ -217,6 +229,9 @@ function candidates(state: EconomyState, policy: BotPolicy): Option[] {
   if (state.hubLevel > 0 || canOpenHub(state)) options.push({ label: 'hub', targets: ['hub'], cost: hubCost(state), apply: (s) => s.hubLevel++ });
   options.push({ label: 'bus', targets: ['bus'], cost: busStopCost(state), apply: (s) => s.busStopLevel++ });
   options.push({ label: 'parking', targets: ['parking'], cost: parkingCost(state), apply: (s) => s.parkingLevel++ });
+  options.push({ label: 'cafe', targets: ['cafe'], cost: cafeCost(state), apply: (s) => s.cafeLevel++ });
+  const wing = nextWing(state);
+  if (wing && canBuyWing(state, wing)) options.push({ label: 'wing', targets: ['wing'], cost: wingCost(state, wing), apply: (s) => s.wings++ });
   options.push({ label: 'terrace', targets: ['terrace'], cost: terraceCost(state), apply: (s) => s.terraceLevel++ });
   if (canBuyRoofBar(state)) options.push({ label: 'roofBar', targets: ['roofBar'], cost: roofBarCost(state), apply: (s) => (s.roofBar = true) });
   if (canBuyValet(state)) options.push({ label: 'valet', targets: ['valet'], cost: valetCost(state), apply: (s) => (s.valet = true) });
@@ -341,6 +356,10 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       busSeatSeconds: 0,
       hubOpened: null,
       finalHubLevel: 0,
+      cafeOpened: null,
+      finalCafeLevel: 0,
+      cafeShare: 0,
+      finalWings: 0,
       cateringShare: 0,
       finalSupplier: 0,
       supplierBought: null,
@@ -399,6 +418,9 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     cycle.terraceBillMultiplier = seatingSplit(state).billMultiplier;
     cycle.finalBusLevel = state.busStopLevel;
     cycle.finalHubLevel = state.hubLevel;
+    cycle.finalCafeLevel = state.cafeLevel;
+    cycle.finalWings = state.wings;
+    cycle.cafeShare = (cafeIncomePerSecond(state) * cafeAverageFactor() + baristaIncomePerSecond(state)) / Math.max(income(state), 1e-300);
     cycle.cateringShare = cateringIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     cycle.busShare = busIncomePerSecond(state) / Math.max(activeIncomePerSecond(state), 1e-300);
     const split = incomeBreakdown(state);
@@ -482,6 +504,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (best.label === 'supplier' && cycle.supplierBought === null) cycle.supplierBought = time - cycle.startTime;
     if (best.label === 'supplier') cycle.supplierTimes.push(time - cycle.startTime);
     if (best.label === 'hub' && state.hubLevel === 0) cycle.hubOpened = time - cycle.startTime;
+    if (best.label === 'cafe' && state.cafeLevel === 0) cycle.cafeOpened = time - cycle.startTime;
     if (best.label === 'bus' && state.busStopLevel === 0) cycle.busOpened = time - cycle.startTime;
     best.apply(state);
     if (lockedBefore >= 0 && state.dishLevels[lockedBefore] > 0) {

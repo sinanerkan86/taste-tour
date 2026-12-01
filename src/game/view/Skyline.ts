@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ART_RES, addArt, addWideArt, css, ellipse, paintTexture, radial, roundRect, vGradient } from './paint';
-import { PANORAMA, paintPanorama, paintWindowGlow, planCity, type Plan, type TreeKind } from './skylineArt';
+import { PANORAMA, paintNightWindows, paintPanorama, planCity, type Plan, type TreeKind } from './skylineArt';
 import type { CityTheme } from './themes';
 import { drawSkylineTree } from './skylineArt';
 
@@ -20,7 +20,7 @@ const NIGHT_LIFE_DEPTH = -990.7;
 const GLOW_DEPTH = 6090;
 const CLOUDS = 6;
 const SMOKE_POOL = 12;
-const STARS = 18;
+const STARS = 14;
 const CHIMNEYS = 4;
 const PIGEONS = 4;
 const SWAY_TREES = 9;
@@ -100,7 +100,7 @@ export class Skyline {
     ].forEach(([x0, x1], i) => {
       const depth = i === 1 ? CENTER_DEPTH : SIDE_DEPTH;
       strip(`p${i}`, x0, x1, depth, (ctx, left, right) => paintPanorama(ctx, this.plan, theme, left, right));
-      strip(`g${i}`, x0, x1, GLOW_DEPTH, (ctx, left, right) => paintWindowGlow(ctx, this.plan, left, right), true);
+      strip(`g${i}`, x0, x1, GLOW_DEPTH, (ctx, left, right) => paintNightWindows(ctx, this.plan, theme, left, right), true);
     });
 
     // Clouds.
@@ -156,11 +156,16 @@ export class Skyline {
     // Night sky: a moon and twinkling stars above the skyline.
     this.moon = scene.add.image(930, -470, moonTexture(scene)).setScale(1 / ART_RES).setDepth(NIGHT_LIFE_DEPTH).setAlpha(0);
     const star = starTexture(scene);
+    // Stars only in the open sky above the skyline: behind the terrace (where they would lie over the city) only high
+    // up, beside the building below the painted city, so a star never shows in front of a building or the water.
     for (let i = 0; i < STARS; i++) {
+      const x = PANORAMA.x0 + 80 + Math.random() * (PANORAMA.x1 - PANORAMA.x0 - 160);
+      const behindTerrace = x > -20 && x < 1100;
+      const y = behindTerrace ? -548 + Math.random() * 66 : -548 + Math.random() * 140;
       const image = scene.add
-        .image(PANORAMA.x0 + 80 + Math.random() * (PANORAMA.x1 - PANORAMA.x0 - 160), -540 + Math.random() * 170, star)
-        .setScale((0.6 + Math.random() * 0.8) / ART_RES)
-        .setDepth(NIGHT_LIFE_DEPTH)
+        .image(x, y, star)
+        .setScale((0.45 + Math.random() * 0.5) / ART_RES)
+        .setDepth(behindTerrace ? NIGHT_LIFE_DEPTH : -1001.04)
         .setAlpha(0);
       this.stars.push({ image, phase: Math.random() * Math.PI * 2 });
     }
@@ -170,7 +175,7 @@ export class Skyline {
   update(time: number, delta: number, night: number, lamps: number, warm: number): void {
     const dt = Math.min(delta / 1000, 0.1);
     this.tintCity(night, warm);
-    this.glows.forEach((image) => image.setAlpha(lamps * 0.75));
+    this.glows.forEach((image) => image.setAlpha(lamps));
     this.moon.setAlpha(Math.max(0, night * 1.2 - 0.2));
     this.stars.forEach(({ image, phase }) => image.setAlpha(Math.max(0, night * 1.2 - 0.25) * (0.45 + 0.55 * Math.sin(time / 700 + phase))));
     this.clouds.forEach(({ image, speed }) => {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, GAME_WIDTH } from '../config';
 import { ICON_COLORS, SIZE as ICON_SIZE, paintForeground } from '../../../tools/icon/paint';
-import { CROSSWALK, DOOR_WIDTH, DOOR_X, DRIVEWAYS, FRONT, PAINTED, STREET } from './layout';
+import { CROSSWALK, DOOR_WIDTH, DOOR_X, DRIVEWAYS, FRONT, PAINTED, STREET, WING_DRIVEWAYS } from './layout';
 import { type Ctx, addArt, addWideArt, css, ellipse, floorShadow, hGradient, paintTexture, radial, rgba, roundRect, seeded, vGradient } from './paint';
 import type { StreetTheme } from './streetThemes';
 
@@ -28,7 +28,7 @@ const CENTER_LINE = (STREET.roadTop + STREET.roadBottom) / 2;
 const VANISH = { x: GAME_WIDTH / 2, y: -700 };
 
 // Two lamps in front of the restaurant, one by each plot beside it.
-export const LAMPS = [-540, 590, 868, 1600];
+export const LAMPS = [-700, 590, 868, 1600];
 export const TREE = { x: 985, y: 1318 } as const;
 const PLANTER = { x: 110, y: 1180 } as const;
 const BIN = { x: 520, y: 1332 } as const;
@@ -39,6 +39,16 @@ const BOLLARDS = [250, 450, 640, 860];
 // past the world's edges.
 export const streetKey = (street: StreetTheme) => `street-${street.facadeColor.toString(16)}-${street.pavingA.toString(16)}-${street.road}`;
 export const FACADE_TEXTURE_TOP = FACADE_TOP;
+
+// The street's tree and lamp as textures for other places (the parking wings). Origins: the tree's foot (150, 345),
+// the lamp's foot (60, 350).
+export function streetTreeTexture(scene: Phaser.Scene, street: StreetTheme): string {
+  return paintTexture(scene, `street-tree-${street.tree.kind}-${street.tree.leaf.toString(16)}`, 300, 360, (ctx) => paintTree(ctx, street));
+}
+
+export function streetLampTexture(scene: Phaser.Scene): string {
+  return paintTexture(scene, 'street-lamp', 120, 360, paintLamp);
+}
 
 export function drawStreet(scene: Phaser.Scene, street: StreetTheme): void {
   const key = streetKey(street);
@@ -79,6 +89,8 @@ function paintGround(ctx: Ctx, street: StreetTheme): void {
   paintPavement(ctx, street, STREET.roadBottom + 12, STREET.bottom);
   paintDriveway(ctx, DRIVEWAYS.left.from, DRIVEWAYS.left.to);
   paintDriveway(ctx, DRIVEWAYS.right.from, DRIVEWAYS.right.to);
+  paintDriveway(ctx, WING_DRIVEWAYS.left.from, WING_DRIVEWAYS.left.to);
+  paintDriveway(ctx, WING_DRIVEWAYS.right.from, WING_DRIVEWAYS.right.to);
 }
 
 // A lowered curb and a concrete apron across the far pavement, into the parking lot.

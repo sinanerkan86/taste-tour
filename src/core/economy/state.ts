@@ -66,6 +66,10 @@ export interface EconomyState {
   farmLevel: number;
   // Cooking school level (0 = closed; needs a recruited chef) and the seconds into the current class; both start over with a franchise.
   schoolLevel: number;
+  // When the franchise kit offer ends (ms since the epoch; 0 = never offered), set by the first franchise.
+  franchiseOfferEnds: number;
+  // Purchase tokens of the consumables already paid out (the most recent ones; see shop.ts).
+  grantedTokens: string[];
   schoolProgress: number;
   // Parking wings owned (0, 1 = left, 2 = left and right); starts over with a franchise.
   wings: number;
@@ -114,6 +118,8 @@ export function newEconomy(stars = 0, lifetimeEarnings = 0, city = 0): EconomySt
     bakeryLevel: 0,
     farmLevel: 0,
     schoolLevel: 0,
+    franchiseOfferEnds: 0,
+    grantedTokens: [],
     schoolProgress: 0,
     wings: 0,
     dayTime: 0,

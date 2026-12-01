@@ -219,6 +219,16 @@ console.table(
   })),
 );
 
+console.log('Base income per second 8 minutes into the city (calibrates SHOP.incomeFloor)');
+console.table(
+  result.cycles.map((c) => ({
+    cycle: c.index + 1,
+    city: c.index,
+    'base income/s at 8 min': c.baseIncome8min.toPrecision(4),
+    'x city 0': (c.baseIncome8min / Math.max(result.cycles[0].baseIncome8min, 1e-300)).toExponential(3),
+  })),
+);
+
 console.log('Final levels');
 console.table(
   result.cycles.map((c) =>

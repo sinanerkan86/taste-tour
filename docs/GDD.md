@@ -444,7 +444,20 @@ Owned products are stored in the save (`purchases`) and move along with franchis
 
 The products must be created in Play Console (Monetize → Products → In-app products) with these ids before release; until then the Shop shows "Not available" on a phone. Purchases can only be tested on a build installed from a Play testing track with a license tester account.
 
-Later ideas: consumable packs (chef cards, Rush), a limited-time offer after the first franchise.
+**Consumable packs and the franchise kit (added 2026-12-01).** Product ids are split in core into `ONE_TIME_IDS` (`no_ads`, `golden_kitchen`, `starter_pack`, `franchise_kit`; `purchases` holds only these) and `CONSUMABLE_IDS`; the numbers live in `SHOP` in config.
+
+| Product id | Type | Content | Suggested price |
+|---|---|---|---|
+| `chef_cards_small` | consumable | 10 chef cards | $0.99 |
+| `chef_cards_big` | consumable, tagged "BEST VALUE" | 40 chef cards | $2.99 |
+| `rush_day` | consumable | 24 h of 2x Rush (may go past the cap, like the starter pack) | $1.49 |
+| `cash_crate` | consumable | 8 h of base income at once | $1.99 |
+| `franchise_kit` | one-time, limited | 40 chef cards, 24 h of Rush and 14 h of income; on sale for 48 real hours after the first franchise | $2.99 |
+
+- *Offer*: `franchiseOfferEnds` (epoch ms) in the state and the save, set by `prestige` only when the player has no stars yet (a real first franchise; saves that already have stars get no offer) and never again once the kit is bought. The Shop shows the kit on top of the Specials tab with a "LIMITED OFFER" ribbon, a live countdown ("Ends in 47:12:05") and an "x2.6 VALUE" badge (no fake old price: `kitValueMultiplier` prices the kit's contents at the packs' prices against its own price, from `SHOP.priceUsd`, rounded down to a tenth). After the first franchise, once the perk is picked and nothing else is up, `OfferModal` pops up once (Buy / Later); afterwards the Shop button carries a dot and the time left. Dev: `/?offer=1`.
+- *Cash*: the cash in the starter pack, the kit and the Cash Crate counts seconds of `payoutIncome`, the larger of the base income and the city's floor income (`SHOP.incomeFloor`, from the sim bot's base income 8 minutes into each city: 3.3e5/s in city 0, 4.4e18/s in city 3; past the list it scales by the cities' cost scale), so cash bought right after a franchise is not worthless (an 8 h Cash Crate is about 16 minutes of a city's progress); the Shop and the offer show the same number that is granted.
+- *Shop*: two tabs, Specials and Packs. A pack card shows its content with icons (chef cards, the Rush clock, coins) and the amounts; the money amount is real money in the current city.
+- *Billing flow for a consumable* (`src/game/store/StoreService.ts`, `@capgo/native-purchases` 8.9.9): the purchase is made with `isConsumable: true` and `autoAcknowledgePurchases: false`, so the plugin leaves it unconsumed and unacknowledged; the game pays it out (`grantConsumable`), remembers the purchase token in `grantedTokens` (the last 50, kept through franchises), saves, and only then calls `consumePurchase`. At start-up and on "Restore purchases" every unconsumed consumable found by `getPurchases` is paid out unless its token is remembered, then consumed; one whose token is remembered is only consumed (the app was closed between saving and consuming). The plugin returns `purchaseToken` (the same value as `transactionId` on Android); without a token the game would find the purchase through the pending list instead of paying it out directly. The fake browser store keeps Buy / Cancel / Fail for every product and gives each purchase a test token.
 
 ## 9. Visual direction
 

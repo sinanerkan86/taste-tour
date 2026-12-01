@@ -13,6 +13,7 @@ import {
   vipTipMultiplier,
 } from './bonuses';
 import { franchisePantry } from './pantry';
+import { startFranchiseOffer } from './shop';
 import { baseIncomePerSecond, earn, earningsOver, buzzGapFactor, newEconomy, throughput, type EconomyState } from './state';
 
 // What every upgrade and unlock in this restaurant is multiplied by: the city's scale, minus the
@@ -259,7 +260,7 @@ export function startingSectionLevel(state: EconomyState): number {
 // Franchise: sell the restaurant and start over in the next city, keeping the stars, the lab
 // and the perks. `perk` is the franchise perk the player picked (see perkOffers). The city's
 // chef sends the player off with a few chef cards.
-export function prestige(state: EconomyState, perk: PerkId | null = null): EconomyState {
+export function prestige(state: EconomyState, perk: PerkId | null = null, now: number = Date.now()): EconomyState {
   const gained = pendingStars(state);
   const chefs = structuredClone(state.chefs);
   chefs.pool += CHEF.franchiseCards;
@@ -279,6 +280,10 @@ export function prestige(state: EconomyState, perk: PerkId | null = null): Econo
   next.daily = structuredClone(state.daily);
   next.chefs = chefs;
   next.purchases = { ...state.purchases };
+  // The purchase bookkeeping goes along; the very first franchise starts the franchise kit offer.
+  next.grantedTokens = [...state.grantedTokens];
+  next.franchiseOfferEnds = state.franchiseOfferEnds;
+  if (state.stars === 0) startFranchiseOffer(next, now);
   // The pantry starts over (stock, supplier); the starter crate stays used and the auto-order choice stays.
   next.pantry = franchisePantry(state.pantry);
   if (perk && next.perks[perk] < perkMaxLevel(perk)) next.perks[perk]++;

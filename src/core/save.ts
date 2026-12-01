@@ -6,7 +6,8 @@ import {
   CHEF_IDS,
   DAILY,
   WEEKLY,
-  PRODUCT_IDS,
+  ONE_TIME_IDS,
+  SHOP,
   SAFE,
   SAVINGS_IDS,
   savingsMaxTier,
@@ -120,6 +121,8 @@ export function parseSave(json: string): SaveData | null {
     farmLevel: finiteOr(saved.pantry?.supplier, 0) >= FARM.minSupplierTier ? Math.max(0, Math.floor(finiteOr(saved.farmLevel, 0))) : 0,
     schoolLevel: Math.max(0, Math.floor(finiteOr(saved.schoolLevel, 0))),
     schoolProgress: Math.max(0, finiteOr(saved.schoolProgress, 0)),
+    franchiseOfferEnds: 0,
+    grantedTokens: [],
     wings: finiteOr(saved.parkingLevel, 0) >= 1 ? Math.min(2, Math.max(0, Math.floor(finiteOr(saved.wings, 0)))) : 0,
     // Where the restaurant's day stands (older saves start in the morning).
     dayTime: Math.max(0, finiteOr(saved.dayTime, 0)) % dayLength(),
@@ -149,7 +152,10 @@ export function parseSave(json: string): SaveData | null {
   economy.pantry.autoOrder = saved.pantry?.autoOrder === true;
   economy.pantry.starterUsed = saved.pantry?.starterUsed === true;
   for (const id of SAVINGS_IDS) economy.savings[id] = Math.min(savingsMaxTier(id), Math.max(0, Math.floor(finiteOr(saved.savings?.[id], 0))));
-  for (const id of PRODUCT_IDS) economy.purchases[id] = saved.purchases?.[id] === true;
+  for (const id of ONE_TIME_IDS) economy.purchases[id] = saved.purchases?.[id] === true;
+  // The franchise kit offer's deadline (a bought kit is never offered again) and the paid-out consumable tokens (strings, the last ones).
+  economy.franchiseOfferEnds = economy.purchases.franchise_kit ? 0 : Math.max(0, finiteOr(saved.franchiseOfferEnds, 0));
+  economy.grantedTokens = Array.isArray(saved.grantedTokens) ? saved.grantedTokens.filter((token) => typeof token === 'string' && token.length > 0).slice(-SHOP.tokenMemory) : [];
   economy.safeLevel = Math.min(SAFE.costs.length, Math.max(0, Math.floor(finiteOr(saved.safeLevel, 0))));
   for (const id of PERK_IDS) {
     economy.perks[id] = Math.min(perkMaxLevel(id), Math.max(0, Math.floor(finiteOr(saved.perks?.[id], 0))));

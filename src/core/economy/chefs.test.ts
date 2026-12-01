@@ -5,6 +5,7 @@ import {
   DAILY,
   SHOP,
   baseIncomePerSecond,
+  payoutIncome,
   buyDish,
   canLevelUpChef,
   chefOfCity,
@@ -163,7 +164,7 @@ describe('shop', () => {
 
   it('pays the starter pack once', () => {
     const state = newEconomy();
-    const income = baseIncomePerSecond(state);
+    const income = payoutIncome(state);
     const granted = grantPurchase(state, 'starter_pack')!;
     expect(granted.money).toBeCloseTo(income * SHOP.starter.money);
     expect(state.rushSeconds).toBe(SHOP.starter.rush);

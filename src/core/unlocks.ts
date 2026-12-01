@@ -1,4 +1,4 @@
-import { canFranchise, labOpen, menuSize, type EconomyState, PRODUCT_IDS } from './economy';
+import { canFranchise, labOpen, menuSize, type EconomyState, ONE_TIME_IDS } from './economy';
 
 // Progressive disclosure: a new player sees only the restaurant, and each extra feature appears
 // once the player is ready for it (GDD section 6k). The order here is the order of the reveals (one at a time).
@@ -14,7 +14,7 @@ export interface UnlockContext {
 const BUY_AMOUNT_LEVEL = 10;
 
 function ownsAnyPurchase(state: EconomyState): boolean {
-  return PRODUCT_IDS.some((id) => state.purchases[id]);
+  return ONE_TIME_IDS.some((id) => state.purchases[id]);
 }
 
 // Whether the player has reached the point where this feature should show. Later states never

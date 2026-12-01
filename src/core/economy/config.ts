@@ -683,14 +683,48 @@ export const CHEF = {
   criticCards: 1,
 };
 
-// In-app purchases (one-time products in Google Play). Ids are the Play product ids.
-export const PRODUCT_IDS = ['no_ads', 'golden_kitchen', 'starter_pack'] as const;
-export type ProductId = (typeof PRODUCT_IDS)[number];
+// In-app purchases. Ids are the Play product ids. One-time products are kept forever (acknowledged, never consumed); consumables
+// are bought again and again (the game pays them out, saves, then consumes them in Play).
+export const ONE_TIME_IDS = ['no_ads', 'golden_kitchen', 'starter_pack', 'franchise_kit'] as const;
+export const CONSUMABLE_IDS = ['chef_cards_small', 'chef_cards_big', 'rush_day', 'cash_crate'] as const;
+export const PRODUCT_IDS = [...ONE_TIME_IDS, ...CONSUMABLE_IDS] as const;
+export type OneTimeId = (typeof ONE_TIME_IDS)[number];
+export type ConsumableId = (typeof CONSUMABLE_IDS)[number];
+export type ProductId = OneTimeId | ConsumableId;
+
+// A bundle: seconds of base income at once, seconds of Rush (bought Rush may go past the usual cap) and chef cards.
+export interface ShopBundle {
+  money: number;
+  rush: number;
+  cards: number;
+}
 
 export const SHOP = {
   // Golden Kitchen: income multiplied by this for good.
   goldenIncome: 2,
   // Starter pack: seconds of income at once, seconds of Rush (it may go past the usual cap) and
   // chef cards for the chef of the city.
-  starter: { money: 2 * HOUR, rush: 8 * HOUR, cards: 5 },
+  starter: { money: 2 * HOUR, rush: 8 * HOUR, cards: 5 } as ShopBundle,
+  // The franchise kit: a one-time offer for 48 real hours after the player's first franchise.
+  franchiseKit: { money: 14 * HOUR, rush: 24 * HOUR, cards: 40, offerSeconds: 48 * HOUR } as ShopBundle & { offerSeconds: number },
+  // Suggested USD prices (the store's own prices rule; these only give the "x VALUE" claim of the kit a true basis: its contents
+  // priced at the pack prices against its own price).
+  priceUsd: { chef_cards_small: 0.99, chef_cards_big: 2.99, rush_day: 1.49, cash_crate: 1.99, starter_pack: 1.99, franchise_kit: 2.99 },
+  // The cash in a purchase counts seconds of the larger of the player's base income and this floor, so cash bought right after a
+  // franchise is not worthless. at8min[city] is the base income per second of the sim bot 8 minutes into that city (the "Base
+  // income per second 8 minutes into the city" table of `npm run sim`, rounded down): a solid early restaurant. An 8 h Cash Crate
+  // is then about 16 minutes of a city's progress. Cities past the list scale from the last entry by the cities' cost scale.
+  // Re-read the table after any economy retune.
+  incomeFloor: { at8min: [3.3e5, 1.0e11, 2.5e15, 4.4e18, 6.7e21] },
+  // Consumable packs.
+  packs: {
+    chef_cards_small: { money: 0, rush: 0, cards: 10 },
+    chef_cards_big: { money: 0, rush: 0, cards: 40 },
+    rush_day: { money: 0, rush: 24 * HOUR, cards: 0 },
+    cash_crate: { money: 8 * HOUR, rush: 0, cards: 0 },
+  } as Record<ConsumableId, ShopBundle>,
+  // The product tagged "BEST VALUE" in the Packs tab.
+  bestPack: 'chef_cards_big' as ConsumableId,
+  // How many paid-out consumable purchase tokens the save remembers (to never pay a purchase out twice).
+  tokenMemory: 50,
 };

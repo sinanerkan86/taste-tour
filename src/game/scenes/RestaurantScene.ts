@@ -139,7 +139,17 @@ import {
   incomeBreakdown,
   offlineCapSeconds,
   chefsNeedAttention,
+  SHOP,
+  franchiseOfferActive,
+  franchiseOfferSeconds,
+  grantConsumable,
   grantPurchase,
+  isConsumable,
+  rememberToken,
+  tokenGranted,
+  type ConsumableId,
+  type GrantedPurchase,
+  type OneTimeId,
   levelUpChef,
   reviewDuration,
   type ChefId,
@@ -164,7 +174,8 @@ import { adPolicy, adText, showRewardedAd, type AdPlacement } from '../ads/AdSer
 import { store } from '../store/StoreService';
 import { ChefsModal } from '../ui/ChefsModal';
 import { PantryModal } from '../ui/PantryModal';
-import { ShopModal } from '../ui/ShopModal';
+import { OfferModal } from '../ui/OfferModal';
+import { ShopModal, countdownText } from '../ui/ShopModal';
 import { SavingsModal } from '../ui/SavingsModal';
 import { BaristaModal } from '../ui/BaristaModal';
 import { SchoolModal } from '../ui/SchoolModal';
@@ -249,6 +260,8 @@ const FRANCHISE_FADE_MS = 600;
 // First-run guide steps and the unlock cues sit above the HUD but below dialogs.
 const CUE_DEPTH = UI_DEPTH + 50;
 const GUIDE_UPGRADE = 'guide:upgrade';
+// The franchise kit offer's popup was shown (it pops up once).
+const OFFER_HINT = 'offer:franchise_kit';
 const GUIDE_DISH = 'guide:dish';
 const GUIDE_NIGHT = 'guide:night';
 // One unlock is revealed at a time: this long after it became due (the purchase's own celebration finishes first) and
@@ -381,6 +394,10 @@ export class RestaurantScene extends Phaser.Scene {
   private autoVanCountdown = AUTO_VAN_SECONDS;
   private shopButton!: Phaser.GameObjects.Container;
   private shopCaption!: Phaser.GameObjects.Text;
+  // The shop button's offer dot and timer pill (shown while the franchise kit offer runs).
+  private shopBadge!: Phaser.GameObjects.Container;
+  private shopTimer!: Phaser.GameObjects.Text;
+  private offerModal: OfferModal | null = null;
   private shopModal: ShopModal | null = null;
   private dailyModal: DailyModal | null = null;
   private dailyAttention: boolean | null = null;
@@ -446,7 +463,7 @@ export class RestaurantScene extends Phaser.Scene {
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
     // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
     // /?hub=10 (a courier hub of that level, with delivery opened), /?catering=1 (a catering order in a few seconds),
-    // /?cafe=10 (a sidewalk cafe of that level), /?bakery=10 (a bakery partnership of that level; opens a cafe of level 10), /?farm=10 (an urban farm of that level; opens the pantry and its second supplier), /?school=10 (a cooking school of that level; recruits a chef), /?graduate=1 (the current class graduates in a few seconds), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
+    // /?cafe=10 (a sidewalk cafe of that level), /?bakery=10 (a bakery partnership of that level; opens a cafe of level 10), /?farm=10 (an urban farm of that level; opens the pantry and its second supplier), /?offer=1 (the franchise kit offer, as after a first franchise), /?school=10 (a cooking school of that level; recruits a chef), /?graduate=1 (the current class graduates in a few seconds), /?barista=1 (a Barista special right away), /?wings=1|2 (parking wings; opens the lot)
     if (import.meta.env.DEV) {
       const params = new URLSearchParams(location.search);
       const money = Number(params.get('money'));
@@ -500,6 +517,12 @@ export class RestaurantScene extends Phaser.Scene {
           this.economy.pantry.starterUsed = true;
           this.economy.pantry.stockSeconds = PANTRY.suppliers[this.economy.pantry.supplier].capacitySeconds;
         }
+      }
+      // /?offer=1 starts the franchise kit offer as if a first franchise had just happened (and shows its popup).
+      if (params.has('offer')) {
+        this.economy.franchiseOfferEnds = Date.now() + SHOP.franchiseKit.offerSeconds * 1000;
+        this.seenHints = this.seenHints.filter((hint) => hint !== OFFER_HINT);
+        this.time.delayedCall(3000, () => this.maybeOfferKit());
       }
       const school = Number(params.get('school'));
       if (Number.isInteger(school) && school > 0) {
@@ -628,6 +651,7 @@ export class RestaurantScene extends Phaser.Scene {
       this.time.delayedCall(BOTTLENECK_HINT_DELAY_MS, () => this.showBottleneckHint());
     }
     if (data.arrived) this.welcomeToCity();
+    this.refreshOfferBadge();
     if (data.reopenSettings) this.openSettings();
   }
 
@@ -681,6 +705,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.time.delayedCall(FRANCHISE_FADE_MS, () =>
       this.celebrate(t('banner.newCity', { city: this.cityName(this.economy.city) }), PALETTE.tileBlue),
     );
+    this.time.delayedCall(FRANCHISE_FADE_MS + 3000, () => this.maybeOfferKit());
   }
 
   private openSettings(): void {
@@ -1209,7 +1234,10 @@ export class RestaurantScene extends Phaser.Scene {
     // The chef collection above it, and the shop above Rush.
     [this.chefsButton, this.chefsBadge] = this.cornerButton(leftX, chefHatIcon(this), 0xec7a3c, () => this.openChefs());
     this.chefsCaption = caption(leftX).setText(t('chefs.button'));
-    [this.shopButton] = this.cornerButton(rushX, shopIcon(this), 0xb05fd0, () => this.openShop());
+    [this.shopButton, this.shopBadge] = this.cornerButton(rushX, shopIcon(this), 0xb05fd0, () => this.openShop());
+    this.shopTimer = this.add.text(0, DAILY_BUTTON / 2 - 4, '', { ...outlined(22), backgroundColor: '#c0392b', padding: { x: 8, y: 2 } }).setOrigin(0.5).setVisible(false);
+    this.shopButton.add(this.shopTimer);
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshOfferBadge() });
     this.shopCaption = caption(rushX).setText(t('shop.button'));
   }
 
@@ -1319,7 +1347,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.note(t('chefs.cardNote', { count }));
   }
 
-  private openShop(): void {
+  private openShop(tab: 'specials' | 'packs' = 'specials'): void {
     if (this.shopModal?.active) return;
     this.shopModal = new ShopModal(
       this,
@@ -1327,31 +1355,87 @@ export class RestaurantScene extends Phaser.Scene {
       store.prices(),
       { buy: (id) => this.buyProduct(id), restore: () => this.restorePurchases() },
       UI_DEPTH + 100,
+      tab,
     );
   }
 
   private async buyProduct(id: ProductId): Promise<void> {
-    const result = await store.purchase(id);
+    const outcome = await store.purchase(id);
     if (!this.sys.isActive()) return;
-    if (result === 'purchased') this.applyPurchase(id);
-    else if (result === 'failed') this.note(t('shop.failed'));
+    if (outcome.result === 'failed') this.note(t('shop.failed'));
+    if (outcome.result !== 'purchased') return;
+    if (!isConsumable(id)) {
+      this.applyPurchase(id);
+      return;
+    }
+    // Without a token the purchase is found (with its token) among the unconsumed ones.
+    if (outcome.token) await this.settleConsumable(id, outcome.token);
+    else await this.syncConsumables();
   }
 
-  // Gives what a purchase contains (once) and thanks the player.
-  private applyPurchase(id: ProductId): boolean {
-    const granted = grantPurchase(this.economy, id);
-    if (!granted) return false;
-    adPolicy.removed = adsRemoved(this.economy);
-    const key = id === 'no_ads' ? 'shop.noAds.name' : id === 'golden_kitchen' ? 'shop.golden.name' : 'shop.starter.name';
+  private productName(id: ProductId): string {
+    const keys: Record<ProductId, TranslationKey> = {
+      no_ads: 'shop.noAds.name',
+      golden_kitchen: 'shop.golden.name',
+      starter_pack: 'shop.starter.name',
+      franchise_kit: 'shop.kit.name',
+      chef_cards_small: 'shop.cardsSmall.name',
+      chef_cards_big: 'shop.cardsBig.name',
+      rush_day: 'shop.rushDay.name',
+      cash_crate: 'shop.cash.name',
+    };
+    return t(keys[id]);
+  }
+
+  // Thanks the player for a purchase: banner, confetti, the cash that came in and the chef cards.
+  private thankForPurchase(id: ProductId, granted: GrantedPurchase): void {
     audio.play('celebrate');
-    banner(this, BANNER_Y, t('shop.thanks', { name: t(key) }), PALETTE.success, UI_DEPTH + 151);
+    banner(this, BANNER_Y, t('shop.thanks', { name: this.productName(id) }), PALETTE.success, UI_DEPTH + 151);
     confetti(this, GAME_WIDTH / 2, BANNER_Y + 40, UI_DEPTH + 151);
     if (granted.money > 0) floatingText(this, GAME_WIDTH / 2, BANNER_Y + 160, `+${formatNumber(granted.money)}`, PALETTE.saffron, 64, UI_DEPTH + 151);
     this.noteCards(granted.cards);
     void this.saveGame();
     this.refreshUi();
     this.shopModal?.render();
+    this.refreshOfferBadge();
+  }
+
+  // Gives what a one-time purchase contains (once) and thanks the player.
+  private applyPurchase(id: OneTimeId): boolean {
+    const granted = grantPurchase(this.economy, id);
+    if (!granted) return false;
+    adPolicy.removed = adsRemoved(this.economy);
+    this.thankForPurchase(id, granted);
     return true;
+  }
+
+  // A consumable purchase went through: pay it out once (its token is remembered in the save), save, and only then consume it in
+  // the store so it can be bought again. A purchase whose token was paid out already (the app was closed before it was
+  // consumed) is only consumed.
+  private async settleConsumable(id: ConsumableId, token: string): Promise<boolean> {
+    let granted = false;
+    if (!tokenGranted(this.economy, token)) {
+      const payout = grantConsumable(this.economy, id);
+      rememberToken(this.economy, token);
+      granted = true;
+      this.thankForPurchase(id, payout);
+      await this.saveGame();
+    }
+    await store.consume(token);
+    return granted;
+  }
+
+  // Unconsumed consumable purchases of the store (found at start-up, or on "Restore purchases"): pay out what was not paid out,
+  // then consume them. Returns how many were paid out now (null: the store could not be asked).
+  private async syncConsumables(): Promise<number | null> {
+    const pending = await store.pendingConsumables();
+    if (!pending || !this.sys.isActive()) return null;
+    let paid = 0;
+    for (const purchase of pending) {
+      if (await this.settleConsumable(purchase.id, purchase.token)) paid++;
+      if (!this.sys.isActive()) break;
+    }
+    return paid;
   }
 
   // Products the store says the player owns but the save does not have (bought before a
@@ -1360,6 +1444,7 @@ export class RestaurantScene extends Phaser.Scene {
     const owned = await store.owned();
     if (!owned || !this.sys.isActive()) return;
     owned.forEach((id) => this.applyPurchase(id));
+    await this.syncConsumables();
   }
 
   private async restorePurchases(): Promise<void> {
@@ -1369,8 +1454,45 @@ export class RestaurantScene extends Phaser.Scene {
       this.note(t('shop.failed'));
       return;
     }
+    const before = this.economy.purchases;
+    const fresh = owned.filter((id) => !before[id]);
     owned.forEach((id) => this.applyPurchase(id));
-    this.note(t(owned.length > 0 ? 'shop.restored' : 'shop.nothingToRestore'));
+    const paid = (await this.syncConsumables()) ?? 0;
+    this.note(t(owned.length > 0 || paid > 0 || fresh.length > 0 ? 'shop.restored' : 'shop.nothingToRestore'));
+  }
+
+  // While the franchise kit offer runs the shop button carries a red dot and the time left (hours, then minutes and seconds).
+  private refreshOfferBadge(): void {
+    if (!this.shopBadge) return;
+    const now = Date.now();
+    const on = franchiseOfferActive(this.economy, now);
+    this.shopBadge.setVisible(on);
+    this.shopTimer.setVisible(on);
+    if (!on) return;
+    const left = franchiseOfferSeconds(this.economy, now);
+    this.shopTimer.setText(left >= 3600 ? `${Math.ceil(left / 3600)}h` : countdownText(left).slice(2));
+  }
+
+  // After the first franchise, once the perk is picked and nothing else is up: the limited kit offer pops up once.
+  private maybeOfferKit(attempt = 0): void {
+    if (!franchiseOfferActive(this.economy, Date.now()) || this.seenHints.includes(OFFER_HINT) || this.offerModal?.active) return;
+    if (this.anyModalOpen() || textBusy()) {
+      if (attempt < 20) this.time.delayedCall(1500, () => this.maybeOfferKit(attempt + 1));
+      return;
+    }
+    this.addHint(OFFER_HINT);
+    this.showOffer();
+  }
+
+  private showOffer(): void {
+    this.offerModal = new OfferModal(
+      this,
+      () => this.economy,
+      store.prices().then((prices) => prices.franchise_kit),
+      UI_DEPTH + 100,
+      () => void this.buyProduct('franchise_kit'),
+      () => void this.saveGame(),
+    );
   }
 
   // The red "!" on the daily button; the button hops when something new is ready.

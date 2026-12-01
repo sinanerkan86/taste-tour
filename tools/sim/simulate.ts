@@ -43,6 +43,7 @@ import {
   canOpenBakery,
   canOpenFarm,
   advanceSchool,
+  baseIncomePerSecond,
   canOpenSchool,
   chefOfCity,
   collectClass,
@@ -188,6 +189,8 @@ export interface CycleResult {
   schoolOpened: number | null;
   finalSchoolLevel: number;
   schoolCards: number;
+  // The base income per second about 8 minutes into the city (the shop's cash floor is calibrated from it, see SHOP.incomeFloor).
+  baseIncome8min: number;
   cafeShare: number;
   finalWings: number;
   cateringShare: number;
@@ -388,6 +391,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
       schoolOpened: null,
       finalSchoolLevel: 0,
       schoolCards: 0,
+      baseIncome8min: 0,
       cafeShare: 0,
       finalWings: 0,
       cateringShare: 0,
@@ -447,6 +451,7 @@ export function simulate(partial: Partial<SimOptions> = {}): SimResult {
     if (state.busStopLevel > 0 && busFlow(state).limitedBy === 'seats') cycle.busSeatSeconds += seconds;
     cycle.longestWait = Math.max(cycle.longestWait, seconds);
     time += seconds;
+    if (cycle.baseIncome8min === 0 && time - cycle.startTime >= 480) cycle.baseIncome8min = baseIncomePerSecond(state);
   }
 
   function sample(): void {

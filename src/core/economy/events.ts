@@ -9,9 +9,10 @@ import { baseIncomePerSecond, boostMultiplier, buzzGapFactor, dishPrice, earn, r
 //    bottleneck) and they write a good review, which boosts income for a while.
 //  - tourBus: a coach of tourists; for a few seconds every tap tips income, with a combo.
 //  - musician: a street musician plays on the pavement; tap the rising notes to catch them for tips, in a streak.
+//  - rain: a shower; more guests shelter inside (live only) and tapping a soaked passer-by lends an umbrella for a tip.
 //  - festival: the city celebrates one dish of the menu, which sells for more for a while.
 
-export const EVENT_KINDS = ['critic', 'tourBus', 'musician', 'festival'] as const;
+export const EVENT_KINDS = ['critic', 'tourBus', 'musician', 'rain', 'festival'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 // Seconds of play until the next event; `random` is in [0, 1).
@@ -93,6 +94,23 @@ export function noteTip(state: EconomyState, streak: number): number {
   return (
     baseIncomePerSecond(state) * boostMultiplier(state) * EVENTS.musician.noteSeconds * noteStreakMultiplier(streak) * eventRewardMultiplier(state)
   );
+}
+
+// The entrance's arrival multiplier while it rains (rain intensity 0 to 1: it fades in and out with the shower).
+export function rainArrivalFactor(intensity: number): number {
+  return 1 + (EVENTS.rain.entranceFactor - 1) * Math.min(1, Math.max(0, intensity));
+}
+
+// What taking a soaked passer-by in under an umbrella tips.
+export function shelterTip(state: EconomyState): number {
+  return baseIncomePerSecond(state) * boostMultiplier(state) * EVENTS.rain.shelterSeconds * eventRewardMultiplier(state);
+}
+
+// Pays the umbrella service's tip.
+export function payShelterTip(state: EconomyState): number {
+  const amount = shelterTip(state);
+  earn(state, amount);
+  return amount;
 }
 
 // The extra income per second while a festival sells `dish` for more.

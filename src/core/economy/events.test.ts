@@ -16,6 +16,8 @@ import {
   incomePerSecond,
   newEconomy,
   nextEventGap,
+  rainArrivalFactor,
+  shelterTip,
   noteStreakMultiplier,
   noteTip,
   reviewDuration,
@@ -123,6 +125,24 @@ describe('street musician', () => {
   });
 });
 
+describe('rain shower', () => {
+  it('raises the arrivals with the rain and tips seconds of income per sheltered guest', () => {
+    expect(rainArrivalFactor(0)).toBe(1);
+    expect(rainArrivalFactor(1)).toBe(EVENTS.rain.entranceFactor);
+    expect(rainArrivalFactor(0.5)).toBeCloseTo(1 + (EVENTS.rain.entranceFactor - 1) / 2);
+    expect(rainArrivalFactor(5)).toBe(EVENTS.rain.entranceFactor);
+    const state = newEconomy();
+    expect(shelterTip(state)).toBeCloseTo(baseIncomePerSecond(state) * EVENTS.rain.shelterSeconds);
+  });
+
+  it('is always eligible and never repeats', () => {
+    const poor = broke();
+    for (let i = 0; i < 10; i++) expect(pickEvent(poor, i / 10, 'rain')).not.toBe('rain');
+    const kinds = new Set(Array.from({ length: 30 }, (_, i) => pickEvent(poor, i / 30, null)));
+    expect(kinds.has('rain')).toBe(true);
+  });
+});
+
 describe('event schedule', () => {
   it('spaces events and never repeats one, skipping the critic when nothing is reachable', () => {
     expect(nextEventGap(0)).toBe(EVENTS.minGapSeconds);
@@ -130,12 +150,12 @@ describe('event schedule', () => {
     const poor = broke();
     for (let i = 0; i < 10; i++) {
       const kind = pickEvent(poor, i / 10, 'festival');
-      expect(['tourBus', 'musician']).toContain(kind);
+      expect(['tourBus', 'musician', 'rain']).toContain(kind);
     }
     const rich = newEconomy();
     rich.money = 1000;
     const kinds = new Set(Array.from({ length: 10 }, (_, i) => pickEvent(rich, i / 10, null)));
-    expect(kinds).toEqual(new Set(['critic', 'tourBus', 'musician', 'festival']));
+    expect(kinds).toEqual(new Set(['critic', 'tourBus', 'musician', 'rain', 'festival']));
   });
 });
 

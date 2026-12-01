@@ -54,6 +54,9 @@ const KEYS: Key[] = [
   { at: 0.96, out: 0x536398, room: 0x9aa3cf, warm: 0, night: 0.78 },
 ];
 
+// What a rain shower multiplies the outdoors and the room by (a grey-blue dimming), at full rain.
+const RAIN_OUT = 0x7f90ad;
+const RAIN_ROOM = 0xd6dde9;
 const WARM_SKY = 0xff8a3d;
 const NIGHT_SKY = 0x0a1436;
 // The window over the dish pit (see room.ts).
@@ -86,6 +89,12 @@ export interface LightState {
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+// A multiply layer's colour darkened by another multiply colour.
+function multiplyColors(a: number, b: number): number {
+  const channel = (shift: number) => Math.round((((a >> shift) & 255) * ((b >> shift) & 255)) / 255);
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
 function mixColor(a: number, b: number, t: number): number {
@@ -133,6 +142,9 @@ export class DayLight {
   // How dark the sky is now (0 to 1), for the sky's own night life (moon, stars).
   night = 0;
   warm = 0;
+  // How overcast it is (0 to 1): the rain shower greys the light and brings the street lamps on a little.
+  private weather = 0;
+  private lastFraction = 0;
 
   constructor(scene: Phaser.Scene, seed: number) {
     const x = LEFT;
@@ -249,22 +261,34 @@ export class DayLight {
   }
 
   // Sets the light for a fraction of the day. Cheap: a few fills and alphas.
+  // Sets how overcast it is: the next light update (or this one) mixes the grey in.
+  setWeather(weather: number): void {
+    if (Math.abs(weather - this.weather) < 0.002) return;
+    this.weather = weather;
+    this.update(this.lastFraction);
+  }
+
   update(fraction: number): LightState {
+    this.lastFraction = fraction;
     const key = lightAt(lightFraction(fraction));
-    this.roof.setFillStyle(key.out);
-    this.room.setFillStyle(key.room);
-    this.outdoors.forEach((rect) => rect.setFillStyle(key.out));
-    this.skyWarm.setAlpha(key.warm * 0.8);
+    const w = this.weather;
+    const out = w > 0 ? mixColor(key.out, multiplyColors(key.out, RAIN_OUT), w) : key.out;
+    const room = w > 0 ? mixColor(key.room, multiplyColors(key.room, RAIN_ROOM), w) : key.room;
+    this.roof.setFillStyle(out);
+    this.room.setFillStyle(room);
+    this.outdoors.forEach((rect) => rect.setFillStyle(out));
+    // The sun's warm glow fades behind the clouds.
+    this.skyWarm.setAlpha(key.warm * 0.8 * (1 - w * 0.7));
     this.skyNight.forEach((rect) => rect.setAlpha(key.night * 0.88));
-    this.lowWarm.setAlpha(key.warm * 0.8);
+    this.lowWarm.setAlpha(key.warm * 0.8 * (1 - w * 0.7));
     this.lowNight.setAlpha(key.night * 0.88);
     this.night = key.night;
     this.warm = key.warm;
-    this.stars.setAlpha(Math.max(0, key.night * 1.25 - 0.25));
+    this.stars.setAlpha(Math.max(0, key.night * 1.25 - 0.25) * (1 - w * 0.8));
     this.windowWarm.setAlpha(key.warm * 0.55);
     this.windowNight.setAlpha(key.night * 0.9);
     // Lamps come on at dusk and go out after dawn.
-    const lamps = Phaser.Math.Clamp(key.night * 1.6 + key.warm * 0.15 - 0.1, 0, 1);
+    const lamps = Phaser.Math.Clamp(key.night * 1.6 + key.warm * 0.15 - 0.1 + w * 0.4, 0, 1);
     this.glows.forEach(({ image, strength }) => image.setAlpha(lamps * strength * this.pulse));
     return { lamps };
   }

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { CROSSWALK, STREET, STREET_ENDS, WALK_LANES, WORLD } from './layout';
 import { Person, WALK_SPEED } from './Person';
+import type { Rain } from './Rain';
+import { EVENTS } from '../../core/economy';
 import type { StreetTheme, VehicleSpec } from './streetThemes';
 import { busArt, createVehicle, hasFrontView, vehicleArt, type VehicleArt } from './vehicles';
 
@@ -23,6 +25,10 @@ const FOLLOW_GAP = 46;
 const STOP_GAP = 26;
 // Lot cars slow to this speed for the turn into the driveway.
 const TURN_SPEED = 120;
+// In the rain passers-by walk this much faster; every few seconds a soaked one without an umbrella hurries by.
+const RAIN_PACE = 1.3;
+const UMBRELLA_SHARE = 0.88;
+const MAX_SOAKED = 3;
 
 export interface Vehicle {
   container: Phaser.GameObjects.Container;
@@ -61,6 +67,14 @@ export class StreetLife {
   // Places on the pavement where some passers-by stop (the sidewalk cafe, the street vendor): each has the chance a
   // walker stops, where it leaves the lane and what it does there (resolves when it is on its way again).
   readonly walkerStops: WalkerStop[] = [];
+  // The rain shower's look, set by the view: while it rains passers-by open umbrellas and no one stops at the pavement's
+  // places; a soaked one without an umbrella can be tapped (the umbrella service, see soakedAt).
+  rain: Rain | null = null;
+  private soakedTimer = 1;
+  private readonly soaked = new Set<Person>();
+  private readonly claimed = new Set<Person>();
+  // Which way each soaked passer-by is heading (1 right, -1 left).
+  private readonly heading = new Map<Person, 1 | -1>();
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -99,6 +113,40 @@ export class StreetLife {
       void this.spawnWalker();
     }
     this.walkers.forEach((p) => p.animate(time));
+    if (this.rain?.heavy) {
+      this.soakedTimer -= dt;
+      if (this.soakedTimer <= 0) {
+        this.soakedTimer = Phaser.Math.FloatBetween(EVENTS.rain.wetGap.min, EVENTS.rain.wetGap.max);
+        if (this.soaked.size < MAX_SOAKED) void this.spawnWalker(true);
+      }
+    }
+  }
+
+  // The nearest soaked passer-by within `radius` world pixels of a point (their body, not their feet), or null.
+  soakedAt(at: { x: number; y: number }, radius: number): Person | null {
+    let best: Person | null = null;
+    let bestDistance = radius;
+    this.soaked.forEach((person) => {
+      const distance = Phaser.Math.Distance.Between(person.x, person.y - 60 * person.scaleX, at.x, at.y);
+      if (distance < bestDistance) {
+        best = person;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  // A soaked passer-by is taken in (the umbrella service): they stop being a street walker; returns the way they were heading.
+  claim(person: Person): 1 | -1 {
+    this.claimed.add(person);
+    this.walkers.delete(person);
+    this.soaked.delete(person);
+    this.rain?.clearDrop(person);
+    person.stopWalking();
+    person.setAngle(0);
+    const heading = this.heading.get(person) ?? 1;
+    this.heading.delete(person);
+    return heading;
   }
 
   private get crossingActive(): boolean {
@@ -292,22 +340,44 @@ export class StreetLife {
     return { container, wheels, art, spec: { spec, body }, half: art.width / 2 - 26, lane, direction, speed: 0 };
   }
 
-  private async spawnWalker(): Promise<void> {
+  private async spawnWalker(soaked = false): Promise<void> {
+    const rain = this.rain;
+    const rainy = rain?.heavy ?? false;
+    if (soaked && !rainy) return;
     const fromLeft = Math.random() < 0.5;
     const y = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
     const person = new Person(this.scene, fromLeft ? STREET_ENDS.left : STREET_ENDS.right, y, 'customer');
     this.walkers.add(person);
-    const stop = this.walkerStops.find((candidate) => Math.random() < candidate.chance());
+    const pace = rainy ? RAIN_PACE : 1;
+    if (rain && rainy) {
+      if (soaked) {
+        this.soaked.add(person);
+        this.heading.set(person, fromLeft ? 1 : -1);
+        rain.dropBubble(person);
+        // Hunched against the rain.
+        person.setAngle(fromLeft ? 6 : -6);
+      } else if (Math.random() < UMBRELLA_SHARE) rain.umbrella(person);
+    }
+    const gone = () => !person.active || this.claimed.has(person);
+    // Nobody stops at the cafe or the cart in the rain.
+    const stop = rainy ? undefined : this.walkerStops.find((candidate) => Math.random() < candidate.chance());
     if (stop) {
       await person.walkTo({ x: stop.approachX(), y }, WALK_SPEED);
       if (person.active) await stop.visit(person);
     }
-    if (!person.active) {
+    if (gone()) {
+      this.claimed.delete(person);
       this.walkers.delete(person);
+      this.soaked.delete(person);
       return;
     }
-    await person.walkTo({ x: fromLeft ? STREET_ENDS.right : STREET_ENDS.left, y }, WALK_SPEED * Phaser.Math.FloatBetween(0.85, 1.2));
+    await person.walkTo({ x: fromLeft ? STREET_ENDS.right : STREET_ENDS.left, y }, WALK_SPEED * pace * Phaser.Math.FloatBetween(0.85, 1.2));
+    // (A person taken in on the way was already handed over: see claim.)
+    if (this.claimed.delete(person)) return;
     this.walkers.delete(person);
+    this.soaked.delete(person);
+    this.heading.delete(person);
+    rain?.clearDrop(person);
     person.destroy();
   }
 

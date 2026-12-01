@@ -9,6 +9,7 @@ export type Sfx = 'tap' | 'coin' | 'buy' | 'unlock' | 'celebrate' | 'click' | 'v
 const SFX_VOLUME = 0.45;
 const MUSIC_VOLUME = 0.5; // the tracks are normalized to -18 LUFS, so this sits under the effects
 const NIGHT_MUSIC_FACTOR = 0.55; // while the restaurant is closed the music plays softer
+const RAIN_VOLUME = 0.5; // the rain's hiss at full rain, on the sound bus
 const BUSK_MUSIC_FACTOR = 0.6; // and while a street musician plays
 
 // Equal temperament: MIDI note number to frequency.
@@ -22,6 +23,8 @@ class AudioEngine {
   private city = 'istanbul';
   private night = false;
   private ducked = false;
+  private rain: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private rainLevel = 0;
   private lastPlayed = new Map<Sfx, number>();
 
   // Browsers only allow audio after a user gesture, so the context starts on the first tap.
@@ -56,6 +59,50 @@ class AudioEngine {
     this.ducked = ducked;
     if (!this.ctx || !this.musicBus) return;
     this.musicBus.gain.setTargetAtTime(this.musicTarget(), this.ctx.currentTime, 0.6);
+  }
+
+  // The rain shower's hiss (level 0 to 1): looped filtered noise on the sound bus that fades with the rain, so it follows
+  // the sound setting.
+  setRain(level: number): void {
+    const ctx = this.ctx;
+    const bus = this.sfxBus;
+    if (!ctx || !bus || Math.abs(level - this.rainLevel) < 0.005) return;
+    this.rainLevel = level;
+    if (level > 0 && !this.rain) {
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < data.length; i++) {
+        // Slightly smoothed white noise: softer than a pure hiss.
+        last = last * 0.55 + (Math.random() * 2 - 1) * 0.45;
+        data[i] = last;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const high = ctx.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.value = 600;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 7000;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(high).connect(low).connect(gain).connect(bus);
+      source.start();
+      this.rain = { source, gain };
+    }
+    const rain = this.rain;
+    if (!rain) return;
+    rain.gain.gain.setTargetAtTime(level * RAIN_VOLUME, ctx.currentTime, 0.4);
+    if (level <= 0) {
+      window.setTimeout(() => {
+        if (this.rainLevel > 0 || this.rain !== rain) return;
+        rain.source.stop();
+        rain.source.disconnect();
+        this.rain = null;
+      }, 2500);
+    }
   }
 
   // The street musician's n-th note in a row (step from 0): the city's instrument plays the next note of its tune.

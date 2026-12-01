@@ -446,6 +446,17 @@ export const EVENTS = {
     // The set's tips can be doubled with a rewarded ad.
     adMultiplier: 2,
   },
+  // The rain shower: guests shelter in the restaurant (more arrivals) and tapping soaked passers-by lends them an umbrella.
+  rain: {
+    // Full rain lasts this long; the visuals fade in and out over a few more seconds that are not counted.
+    seconds: 60,
+    // The entrance's arrivals are multiplied by this at full rain (like a rush; live only, never offline).
+    entranceFactor: 1.6,
+    // Seconds between soaked passers-by without an umbrella (random in this range).
+    wetGap: { min: 1.8, max: 3 },
+    // Taking one in under an umbrella tips this many seconds of income.
+    shelterSeconds: 6,
+  },
   festival: {
     seconds: 180,
     // One dish of the menu sells for this many times its price.

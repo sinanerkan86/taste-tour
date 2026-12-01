@@ -53,6 +53,8 @@ import {
   payBusTip,
   payNoteTip,
   noteStreakMultiplier,
+  payShelterTip,
+  rainArrivalFactor,
   pickEvent,
   pickFestivalDish,
   dailyNeedsAttention,
@@ -154,6 +156,8 @@ import { CateringModal } from '../ui/CateringModal';
 import { ParkingModal } from '../ui/ParkingModal';
 import { EdgeCues } from '../ui/EdgeCues';
 import { noteBubbleTexture } from '../view/buskerNotes';
+import { dropBubbleTexture } from '../view/rainArt';
+import type { Person } from '../view/Person';
 import { FONT, GAME_WIDTH, PALETTE, toCss } from '../config';
 import { FX_DEPTH, ROOM_FX_DEPTH, UI_LAYER_DEPTH, banner, confetti, fireworksShow, floatingText, sparkle } from '../fx';
 import { notifications } from '../notifications';
@@ -236,6 +240,8 @@ const LAB_HINT_MENU_SIZE = 2;
 
 // The event card sits under the goal card.
 const EVENT_BAR_Y = GOAL_BAR_Y + 105;
+// Where the rain shower happens: the pavement in front of the door (scrolled to if out of view).
+const RAIN_FOCUS: Point = { x: 560, y: 1250 };
 // Tour bus tips below this many seconds of income are not worth an ad offer.
 const BUS_OFFER_MIN_SECONDS = 20;
 
@@ -245,6 +251,8 @@ type ActiveEvent =
   | { kind: 'tourBus'; left: number; taps: number; sinceTap: number; tips: number }
   // ready: the busker has walked in and the set (and its clock) has begun.
   | { kind: 'musician'; left: number; ready: boolean; streak: number; caught: number; tips: number }
+  // left counts only at full rain (the fade in and out are extra); sheltered: soaked passers-by taken in under an umbrella.
+  | { kind: 'rain'; left: number; sheltered: number; tips: number }
   | { kind: 'festival'; left: number; dish: number };
 
 export interface RestaurantSceneData {
@@ -274,6 +282,7 @@ export class RestaurantScene extends Phaser.Scene {
   private parkingModal: ParkingModal | null = null;
   private edgeAnchor: Point = HUB_ANCHOR;
   private edgeCues!: EdgeCues;
+  private readonly rainView = new Phaser.Geom.Rectangle();
   private decor!: Decor;
   private decorShown = false;
   private panel!: UpgradePanel;
@@ -356,6 +365,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.lastEvent = null;
     this.forcedEvent = null;
     audio.setDucked(false);
+    audio.setRain(0);
     this.catering = newCatering();
     this.savingsModal = null;
     this.cateringModal = null;
@@ -364,7 +374,7 @@ export class RestaurantScene extends Phaser.Scene {
     this.parkingModal = null;
     this.daySince = Infinity;
     // Dev-only shortcuts for testing: /?money=1e6, /?city=2 (look and prices of another city), /?vip=1 (VIP right away),
-    // /?event=critic|tourBus|musician|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
+    // /?event=critic|tourBus|musician|rain|festival (that event in a few seconds), /?parking=30&valet=1 (a lot of that level),
     // /?bus=20 (a bus stop of that level, the first bus in a few seconds), /?terrace=30&bar=1 (a roof terrace of that level),
     // /?day=morning|lunch|afternoon|dinner|closed (that time of day), /?daylen=60 (a day of 60 seconds),
     // /?pantry=3600 (seconds of fresh stock; opens the pantry), /?supplier=4 (supplier tier),
@@ -414,7 +424,7 @@ export class RestaurantScene extends Phaser.Scene {
       const day = params.get('day') as DayPhaseId | null;
       if (day) setDayPhase(this.economy, day);
       const event = params.get('event') as EventKind | null;
-      if (event === 'critic' || event === 'tourBus' || event === 'musician' || event === 'festival') {
+      if (event === 'critic' || event === 'tourBus' || event === 'musician' || event === 'rain' || event === 'festival') {
         this.forcedEvent = event;
         this.eventCountdown = 3;
       }
@@ -1182,6 +1192,11 @@ export class RestaurantScene extends Phaser.Scene {
       this.renderEventBar();
       return;
     }
+    // The rain's clock runs at full rain only (the fade in and out are extra).
+    if (event.kind === 'rain' && this.view.rain.intensity < 1) {
+      this.renderEventBar();
+      return;
+    }
     // The street musician's clock starts when the busker has walked in.
     if (event.kind === 'musician' && !event.ready) {
       event.ready = this.view.busker.ready;
@@ -1198,6 +1213,8 @@ export class RestaurantScene extends Phaser.Scene {
       if (event.left <= 0) this.finishBus();
     } else if (event.kind === 'musician') {
       if (event.left <= 0) this.finishMusician();
+    } else if (event.kind === 'rain') {
+      if (event.left <= 0) this.finishRain();
     } else {
       earn(this.economy, festivalBonusPerSecond(this.economy, event.dish) * seconds);
       if (event.left <= 0) this.finishFestival();
@@ -1222,6 +1239,13 @@ export class RestaurantScene extends Phaser.Scene {
       this.view.spawnTourists();
       audio.play('vip');
       this.celebrate(t('event.bus.banner'), PALETTE.saffronDark);
+    } else if (kind === 'rain') {
+      this.event = { kind, left: EVENTS.rain.seconds, sheltered: 0, tips: 0 };
+      this.view.rain.begin();
+      audio.setDucked(true);
+      this.celebrate(t('event.rain.banner'), PALETTE.tileBlue);
+      // The pavement in front of the door is where it happens: scroll there if it is out of view.
+      if (!this.room.shows(RAIN_FOCUS, 120)) this.room.panTo(RAIN_FOCUS);
     } else if (kind === 'musician') {
       this.event = { kind, left: EVENTS.musician.seconds, ready: false, streak: 0, caught: 0, tips: 0 };
       const left = this.room.toWorld({ x: 0, y: 0 }).x;
@@ -1357,6 +1381,36 @@ export class RestaurantScene extends Phaser.Scene {
     });
   }
 
+  // The umbrella service: a tapped soaked passer-by gets an umbrella, tips and joins the line (or walks on dry).
+  private tapForShelter(person: Person): void {
+    const at = { x: person.x, y: person.y - 90 * person.scaleX };
+    const tip = payShelterTip(this.economy);
+    const event = this.event;
+    if (event?.kind === 'rain') {
+      event.sheltered++;
+      event.tips += tip;
+    }
+    this.view.shelter(person);
+    audio.play('coin');
+    sparkle(this, at.x, at.y, 0x9bd4f0, ROOM_FX_DEPTH);
+    floatingText(this, at.x + 20, at.y - 40, `+${formatNumber(tip)}`, PALETTE.cream, 40, ROOM_FX_DEPTH);
+    this.flyCoinToHud(this.room.toScreen(at));
+  }
+
+  private finishRain(): void {
+    const event = this.event;
+    if (event?.kind !== 'rain') return;
+    this.view.rain.end();
+    audio.setDucked(false);
+    this.endEvent();
+    if (event.sheltered > 0) {
+      void this.saveGame();
+      this.note(t('event.rain.over', { count: event.sheltered, amount: formatNumber(event.tips) }));
+    } else {
+      this.note(t('event.rain.overNone'));
+    }
+  }
+
   private finishFestival(): void {
     this.endEvent();
     this.note(t('event.festival.over'));
@@ -1417,6 +1471,20 @@ export class RestaurantScene extends Phaser.Scene {
             : t('event.musician.detail', { streak: event.streak, combo, amount: formatNumber(event.tips) }),
         progress: event.left / EVENTS.musician.seconds,
         barColor: 0x9a5fd0,
+        timer: timer(event.left),
+      };
+    }
+    if (event?.kind === 'rain') {
+      return {
+        icon: dropBubbleTexture(this),
+        iconSize: 66,
+        title: t('event.rain.title'),
+        detail:
+          event.sheltered === 0
+            ? t('event.rain.hint')
+            : t('event.rain.detail', { count: event.sheltered, amount: formatNumber(event.tips) }),
+        progress: event.left / EVENTS.rain.seconds,
+        barColor: 0x2f88a8,
         timer: timer(event.left),
       };
     }
@@ -1568,7 +1636,15 @@ export class RestaurantScene extends Phaser.Scene {
     const open = isOpen(this.economy);
     if (open !== this.open) this.setOpen(open);
     // No guests arrive while closed, but the room keeps its normal rates for the guests still inside.
-    const dayFactor = dayArrivalMultiplier(this.economy);
+    // The rain shower: its look and sound follow its intensity, and the sheltering guests multiply the entrance's arrivals
+    // like a rush does (live only: offline earnings ignore it).
+    const rain = this.view.rain;
+    const topLeft = this.room.toWorld({ x: this.room.screenRect.x, y: this.room.screenRect.y });
+    const bottomRight = this.room.toWorld({ x: this.room.screenRect.right, y: this.room.screenRect.bottom });
+    rain.update(time, delta, this.rainView.setTo(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y));
+    this.view.setWeather(rain.intensity);
+    audio.setRain(rain.intensity);
+    const dayFactor = dayArrivalMultiplier(this.economy) * rainArrivalFactor(rain.intensity);
     const viewFactor = dayFactor > 0 ? dayFactor : 1;
     const dayBonus = dayBonusPerSecond(this.economy, dayFactor) * (delta / 1000);
     earn(this.economy, dayBonus);
@@ -1642,6 +1718,12 @@ export class RestaurantScene extends Phaser.Scene {
     const note = this.view.busker.catchAt(at);
     if (note) {
       this.tapForNote(note);
+      return;
+    }
+    // A soaked passer-by in the rain: the umbrella service.
+    const soaked = this.view.soakedAt(at);
+    if (soaked) {
+      this.tapForShelter(soaked);
       return;
     }
     // A catering order waits on the hub: tapping the hub takes it.

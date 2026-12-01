@@ -28,6 +28,8 @@ const SWAY_TREES = 9;
 interface Cloud {
   image: Phaser.GameObjects.Image;
   speed: number;
+  // The alpha it has in fair weather.
+  base: number;
 }
 
 interface Flock {
@@ -42,6 +44,7 @@ interface Flock {
 export class Skyline {
   private readonly plan: Plan;
   private readonly clouds: Cloud[] = [];
+  private overcast = 0;
   private readonly flock: Flock;
   private nextFlock: number;
   private readonly glows: Phaser.GameObjects.Image[] = [];
@@ -111,7 +114,7 @@ export class Skyline {
         .setScale((0.7 + Math.random() * 0.8) / ART_RES)
         .setAlpha(0.45 + Math.random() * 0.35)
         .setDepth(SKY_LIFE_DEPTH);
-      this.clouds.push({ image, speed: 4 + Math.random() * 6 });
+      this.clouds.push({ image, speed: 4 + Math.random() * 6, base: image.alpha });
     }
     // One flock of birds at a time, reused.
     this.frames = birdFrames(scene, this.plan.profile.bird);
@@ -172,6 +175,15 @@ export class Skyline {
   }
 
   // Called every frame: night 0..1 (the sky), lamps 0..1 (the windows).
+  // Clouds darken and thicken in the rain (0 to 1).
+  setOvercast(amount: number): void {
+    if (Math.abs(amount - this.overcast) < 0.002) return;
+    this.overcast = amount;
+    const grey = Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(255, 255, 255), new Phaser.Display.Color(110, 122, 142), 100, amount * 100);
+    const tint = Phaser.Display.Color.GetColor(grey.r, grey.g, grey.b);
+    this.clouds.forEach(({ image, base }) => image.setTint(tint).setAlpha(Math.min(0.95, base + amount * 0.4)));
+  }
+
   update(time: number, delta: number, night: number, lamps: number, warm: number): void {
     const dt = Math.min(delta / 1000, 0.1);
     this.tintCity(night, warm);

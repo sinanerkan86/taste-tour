@@ -58,6 +58,7 @@ import { Person, createPlate } from './Person';
 import { BusStop } from './BusStop';
 import { Cafe } from './Cafe';
 import { Busker } from './Busker';
+import { Rain } from './Rain';
 import { StreetVendor } from './StreetVendor';
 import { CourierHub } from './CourierHub';
 import { Skyline } from './Skyline';
@@ -348,6 +349,8 @@ export class RestaurantView {
   readonly vendor: StreetVendor;
   // The street musician event's busker (idle until the event starts).
   readonly busker: Busker;
+  // The rain shower's look (idle until the event starts).
+  readonly rain: Rain;
   private readonly skyline: Skyline;
   private readonly daylight: DayLight;
   private lamps = 0;
@@ -369,6 +372,8 @@ export class RestaurantView {
     this.terraceParasols = this.terrace.seats.parasols;
     drawStreet(scene, theme.street);
     this.streetLife = new StreetLife(scene, theme.street);
+    this.rain = new Rain(scene);
+    this.streetLife.rain = this.rain;
     this.lot = new ParkingLot(scene, theme.street, this.streetLife, {
       addPerson: (person) => this.addPerson(person),
       removePerson: (person) => this.removePerson(person),
@@ -768,6 +773,34 @@ export class RestaurantView {
     await this.walkOut(person);
   }
 
+  // How overcast it is (the rain's intensity, 0 to 1): the light greys and the clouds darken.
+  setWeather(weather: number): void {
+    this.daylight.setWeather(weather);
+    this.skyline.setOvercast(weather);
+  }
+
+  // A soaked passer-by without an umbrella near a world point (the umbrella service), or null.
+  soakedAt(at: Point): Person | null {
+    return this.streetLife.soakedAt(at, 90);
+  }
+
+  // The umbrella service: an umbrella opens over a soaked passer-by, who hurries into the restaurant's line when it is
+  // open and has room, otherwise walks on under it.
+  shelter(person: Person): void {
+    const heading = this.streetLife.claim(person);
+    this.addPerson(person);
+    this.rain.umbrella(person);
+    this.scene.tweens.add({ targets: person, y: person.y - 12, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+    this.scene.time.delayedCall(380, () => {
+      if (!person.active) return;
+      if (this.closedSign === null && this.doorQueue.length < QUEUE_SPOTS.length) {
+        void this.runCustomer(person);
+        return;
+      }
+      void person.walkTo({ x: heading === 1 ? CUSTOMER_ENDS.right : CUSTOMER_ENDS.left, y: person.y }).then(() => this.removePerson(person));
+    });
+  }
+
   // A listener of the street musician: into the queue like any customer when the restaurant is open and the line has
   // room, otherwise on along the pavement.
   private sendListener(person: Person): void {
@@ -866,7 +899,10 @@ export class RestaurantView {
   private newPasserBy(kind: 'customer' | 'vip' | 'critic' | 'tourist'): Person {
     const fromLeft = Math.random() < 0.5;
     const lane = Phaser.Utils.Array.GetRandom(WALK_LANES) + Phaser.Math.Between(-6, 6);
-    return new Person(this.scene, fromLeft ? CUSTOMER_ENDS.left : CUSTOMER_ENDS.right, lane, kind);
+    const person = new Person(this.scene, fromLeft ? CUSTOMER_ENDS.left : CUSTOMER_ENDS.right, lane, kind);
+    // In the rain most guests arrive under an umbrella.
+    if (kind === 'customer' && this.rain.heavy && Math.random() < 0.88) this.rain.umbrella(person);
+    return person;
   }
 
   // From the pavement through the door onto the floor.

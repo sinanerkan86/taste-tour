@@ -222,7 +222,19 @@ export class UpgradeRow extends Phaser.GameObjects.Container {
     const width = GAME_WIDTH - MARGIN * 2;
     this.bg = scene.add.image(GAME_WIDTH / 2, 0, '__DEFAULT').setScale(1 / ART_RES);
     // Tapping the row itself (not its buttons) can open something, like the pantry's dialog.
-    if (onTap) this.bg.setInteractive({ useHandCursor: true }).on('pointerup', (pointer: Phaser.Input.Pointer) => pointer.getDistance() < TAP_SLOP && onTap());
+    // Only a press that started on the row counts: a tap that closed a dialog above the row must not fall through to it.
+    if (onTap) {
+      let pressed = false;
+      this.bg
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => (pressed = true))
+        .on('pointerout', () => (pressed = false))
+        .on('pointerup', (pointer: Phaser.Input.Pointer) => {
+          const tap = pressed && pointer.getDistance() < TAP_SLOP;
+          pressed = false;
+          if (tap) onTap();
+        });
+    }
     this.icon = scene.add.image(MARGIN + 56, 0, '__DEFAULT').setScale(1 / ART_RES);
     this.lock = scene.add.image(MARGIN + 80, 22, lockIcon(scene)).setScale(1 / ART_RES).setVisible(false);
     this.title = scene.add

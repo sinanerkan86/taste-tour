@@ -282,6 +282,8 @@ const GUIDE_NIGHT = 'guide:night';
 // this long after the previous reveal, both in game time.
 const REVEAL_DELAY_MS = 2500;
 const REVEAL_GAP_MS = 40_000;
+// Gap while several features are due at once (a fast player): catch up quickly.
+const REVEAL_BACKLOG_GAP_MS = 6000;
 // The day strip closes by itself after this long.
 const DAY_STRIP_MS = 4000;
 // The day's chip sits left of the goal card, on the same row.
@@ -943,13 +945,22 @@ export class RestaurantScene extends Phaser.Scene {
   // (dueUnlocks stays the source of truth). A reveal waits for a quiet screen: no cue showing or queued, no dialog, no text,
   // a moment after it became due and a good while after the previous one.
   private checkUnlocks(): void {
-    const head = dueUnlocks(this.economy, this.unlockContext(), this.unlocked)[0];
+    const due = dueUnlocks(this.economy, this.unlockContext(), this.unlocked);
+    // The buy-amount button never waits in the queue: it shows at once, whatever else is on screen.
+    if (due.includes('buyAmount')) {
+      this.markUnlocked('buyAmount');
+      void this.saveGame();
+      this.playReveal('buyAmount');
+      return;
+    }
+    const head = due[0];
+    const gap = due.length > 1 ? REVEAL_BACKLOG_GAP_MS : REVEAL_GAP_MS;
     if (!head) {
       this.waiting = null;
       return;
     }
     if (this.waiting?.id !== head) this.waiting = { id: head, since: this.clockMs };
-    if (this.clockMs - this.waiting.since < REVEAL_DELAY_MS || this.clockMs - this.lastRevealMs < REVEAL_GAP_MS) return;
+    if (this.clockMs - this.waiting.since < REVEAL_DELAY_MS || this.clockMs - this.lastRevealMs < gap) return;
     if (this.hint || this.cueQueue.length > 0 || this.anyModalOpen() || textBusy()) return;
     this.waiting = null;
     this.lastRevealMs = this.clockMs;
@@ -990,6 +1001,8 @@ export class RestaurantScene extends Phaser.Scene {
       at = { x: first.x, y: first.y };
     }
     sparkle(this, at.x, at.y, PALETTE.saffron, CUE_DEPTH);
+    // Without a quiet screen the buy-amount button pops in without its cue.
+    if (id === 'buyAmount' && (this.hint || this.cueQueue.length > 0 || this.anyModalOpen() || textBusy())) return;
     const cue = this.unlockCue(id);
     if (cue) this.queueCue(cue);
   }

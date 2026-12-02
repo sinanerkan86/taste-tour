@@ -59,7 +59,13 @@ export class TapCue extends Phaser.GameObjects.Container {
     this.setScale(0);
     scene.tweens.add({ targets: this, scale: 1, duration: 260, ease: 'Back.easeOut' });
 
+    // Ignore a release whose press began before the cue existed (e.g. the tap that closed a dialog).
+    let pressed = false;
+    const onDown = () => (pressed = true);
+    scene.input.on('pointerdown', onDown);
     this.onPointer = (pointer) => {
+      if (!pressed) return;
+      pressed = false;
       if (Phaser.Math.Distance.Between(pointer.downX, pointer.downY, pointer.x, pointer.y) > TAP_SLOP) return;
       const at = this.target();
       if (Phaser.Math.Distance.Between(pointer.x, pointer.y, at.x, at.y) <= HIT_RADIUS) this.close();
@@ -70,6 +76,7 @@ export class TapCue extends Phaser.GameObjects.Container {
       this.gone = true;
       scene.tweens.killTweensOf([tweenState, this.hand, this.bubble]);
       scene.input.off('pointerup', this.onPointer);
+      scene.input.off('pointerdown', onDown);
       scene.events.off(Phaser.Scenes.Events.UPDATE, this.follow, this);
       onClose();
     });

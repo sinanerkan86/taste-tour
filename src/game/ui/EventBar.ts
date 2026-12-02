@@ -50,6 +50,8 @@ export class EventBar extends Phaser.GameObjects.Container {
     this.detail = text(26, PALETTE.ink, true).setPosition(TEXT_X, 0);
     this.timer = text(32, PALETTE.ink, true).setOrigin(1, 0.5).setPosition(WIDTH / 2 - 26, 0);
     this.add([bg, track, this.fill, this.icon, this.title, this.detail, this.timer]);
+    // The card swallows presses on it so a tap on it does not tip or close the drawer behind it.
+    this.setSize(WIDTH, HEIGHT).setInteractive();
     this.setVisible(false);
     scene.add.existing(this);
   }

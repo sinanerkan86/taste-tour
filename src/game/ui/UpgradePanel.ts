@@ -89,7 +89,7 @@ import {
 import { formatNumber } from '../../core/format';
 import { getLocale, t, tDuration, tDurationShort, type TranslationKey } from '../../i18n';
 import { researchEffect, researchName } from './progressText';
-import { FONT, GAME_WIDTH, LAYOUT, PALETTE, toCss } from '../config';
+import { FONT, GAME_WIDTH, LAYOUT, MAX_GAME_HEIGHT, PALETTE, toCss } from '../config';
 import { adIcon } from '../ads/AdService';
 import { DISH_COLORS, SECTION_COLORS } from '../colors';
 import { BUTTON_STYLES, Button, TAP_SLOP } from './Button';
@@ -284,6 +284,13 @@ export class UpgradeRow extends Phaser.GameObjects.Container {
     if (this.help) this.help.releaseOnly = on;
   }
 
+  // Switches the row's hit areas off while it is scrolled out of the visible band.
+  setTouchable(on: boolean): void {
+    for (const target of [this.bg, this.button, this.help]) {
+      if (target?.input) target.input.enabled = on;
+    }
+  }
+
   render(view: RowView): void {
     if (this.title.text !== view.title) this.title.setText(view.title);
     if (this.icon.texture.key !== view.icon) this.icon.setTexture(view.icon);
@@ -459,6 +466,11 @@ class LabRow extends Phaser.GameObjects.Container {
 
   setScrolling(on: boolean): void {
     this.button.releaseOnly = on;
+  }
+
+  // Switches the button's hit area off while the row is scrolled out of the visible band.
+  setTouchable(on: boolean): void {
+    if (this.button.input) this.button.input.enabled = on;
   }
 
   render(view: LabRowView): void {
@@ -641,6 +653,10 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     // The scene places the panel at the bottom of the screen.
     super(scene, 0, 0);
     const bg = scene.add.image(0, -8, paintPanelBackground(scene)).setOrigin(0).setScale(1 / ART_RES);
+    // The drawer swallows every press on it, from its top edge to past the bottom of any screen, so
+    // a tap on a gap, a margin or the panel's edge never falls through to the restaurant behind it.
+    // It is the first child: rows, tabs and buttons sit above it and still win.
+    bg.setInteractive(new Phaser.Geom.Rectangle(0, 0, bg.width, bg.height + MAX_GAME_HEIGHT * ART_RES), Phaser.Geom.Rectangle.Contains);
     this.add(bg);
 
     // Four tabs, then a button that cycles how many levels a buy tap gets.
@@ -755,7 +771,12 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
   // Puts the shown rows at their places for the current scroll.
   private layoutRows(): void {
     const rowY = (i: number) => 20 + TAB_HEIGHT + 18 + ROW_HEIGHT / 2 + i * (ROW_HEIGHT + ROW_GAP);
-    this.shownRows.forEach((row, i) => row.setY(rowY(i) - this.scroll));
+    const clipped = this.maxScroll > 0;
+    this.shownRows.forEach((row, i) => {
+      row.setY(rowY(i) - this.scroll);
+      // Input ignores the clip band: a row scrolled up under the tabs must not catch their taps.
+      (row as UpgradeRow | LabRow).setTouchable(!clipped || row.y - ROW_HEIGHT / 2 >= LIST_TOP);
+    });
     this.drawScrollBar();
   }
 
@@ -772,8 +793,18 @@ export class UpgradePanel extends Phaser.GameObjects.Container {
     this.scrollBar.fillStyle(0x8a6a45, 0.55).fillRoundedRect(GAME_WIDTH - 12, y, 6, thumb, 3);
   }
 
-  private pressList(pointer: Phaser.Input.Pointer): void {
+  // True when the object is this panel or one of its descendants.
+  private ownsObject(object: Phaser.GameObjects.GameObject | undefined): boolean {
+    for (let o: Phaser.GameObjects.GameObject | null = object ?? null; o; o = o.parentContainer) {
+      if (o === this) return true;
+    }
+    return false;
+  }
+
+  private pressList(pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]): void {
     if (this.maxScroll <= 0 || this.mode.kind !== 'tab' || this.drag) return;
+    // A press on something above the drawer (a dialog's dim) must not scroll the list behind it.
+    if (!this.ownsObject(currentlyOver[0])) return;
     const local = pointer.y - this.y;
     if (local < LIST_TOP || local > LAYOUT.panelHeight) return;
     this.drag = { id: pointer.id, startY: pointer.y, startScroll: this.scroll, moved: false, lastY: pointer.y, lastTime: pointer.time };

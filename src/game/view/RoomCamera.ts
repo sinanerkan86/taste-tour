@@ -49,6 +49,10 @@ export class RoomCamera {
   // The player dragged the view sideways (once per scene): the edge cues can go away.
   onSidewaysDrag: () => void = () => {};
 
+  // The room's full-world tap area: the wheel zooms only when the pointer is over it (or over
+  // nothing), not over a dialog or the drawer.
+  tapArea: Phaser.GameObjects.GameObject | null = null;
+
   // A press on the room that ended without dragging, in world coordinates.
   onTap: (at: Point, screen: Point) => void = () => {};
 
@@ -60,8 +64,9 @@ export class RoomCamera {
     if (scene.input.manager.pointersTotal < 3) scene.input.addPointer(1);
     scene.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => this.move(pointer));
     scene.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => this.release(pointer));
-    scene.input.on(Phaser.Input.Events.POINTER_WHEEL, (pointer: Phaser.Input.Pointer, _: unknown, __: number, dy: number) => {
-      if (this.contains(pointer)) this.zoomAt(pointer, this.zoom * Math.pow(WHEEL_ZOOM_STEP, dy));
+    scene.input.on(Phaser.Input.Events.POINTER_WHEEL, (pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[], __: number, dy: number) => {
+      const onRoom = over.length === 0 || over[0] === this.tapArea;
+      if (onRoom && this.contains(pointer)) this.zoomAt(pointer, this.zoom * Math.pow(WHEEL_ZOOM_STEP, dy));
     });
   }
 

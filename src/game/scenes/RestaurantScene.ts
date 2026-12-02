@@ -2295,6 +2295,7 @@ export class RestaurantScene extends Phaser.Scene {
       .setOrigin(0)
       .setInteractive();
     area.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.room.startPress(pointer));
+    this.room.tapArea = area;
   }
 
   // A tap tips and, on a part of the restaurant, opens its upgrades; elsewhere it closes the drawer.

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#2b1d14" />
+    <script>
+      // The Capacitor bridge is injected before page scripts on Android; the system splash has already shown the icon.
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) document.documentElement.classList.add('native-boot');
+    </script>
     <title>Taste Tour: Idle Restaurant</title>
     <style>
       html, body { margin: 0; padding: 0; height: 100%; background: #2b1d14; overflow: hidden; }
@@ -13,21 +17,117 @@
       #game { width: 100%; height: 100%; }
       /* Loading screen until the first scene is ready: same red and icon as the Android splash. */
       #loader {
-        position: fixed; inset: 0; z-index: 10; background: #d8342a;
+        position: fixed; inset: 0; z-index: 10; background: #d8342a; overflow: hidden;
         display: flex; align-items: center; justify-content: center; transition: opacity 0.35s ease-out;
       }
+      /* Darker toward the edges; the middle stays the splash's saturated red. */
+      #loader .vignette {
+        position: absolute; inset: 0;
+        background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 45%, rgba(92, 12, 6, 0.5) 100%);
+      }
+      /* Slow warm light rays behind the icon, fading out toward their tips. */
+      #loader .rays {
+        position: absolute; left: 50%; top: calc(50% - 25px); width: 190vmax; height: 190vmax;
+        margin: -95vmax 0 0 -95vmax; opacity: 0; animation: rays-in 0.6s ease-out 0.1s forwards, spin 90s linear infinite;
+        background: repeating-conic-gradient(rgba(255, 214, 120, 0.2) 0deg 10deg, rgba(255, 214, 120, 0) 10deg 30deg);
+        -webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.5) 12%, transparent 30%);
+        mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.5) 12%, transparent 30%);
+      }
+      #loader .spark {
+        position: absolute; width: 14px; height: 14px; background: #ffe9a8; opacity: 0;
+        clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+        animation: twinkle 2.6s ease-in-out infinite;
+      }
       /* Sized and placed to line up with the Android 12 system splash icon (measured on a Pixel 8). */
-      #loader img { width: 288px; height: 288px; transform: translateY(-25px); }
-      #loader p {
+      #loader .logo { position: relative; width: 288px; height: 288px; transform: translateY(-25px); transition: transform 0.35s ease-in; }
+      #loader .logo > div, #loader .bob > div { width: 100%; height: 100%; }
+      #loader .entrance { animation: pop 0.65s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+      html.native-boot #loader .entrance { animation: hop 0.6s ease-out 0.15s both; }
+      #loader .bob { position: relative; animation: bob 3.2s ease-in-out 0.9s infinite; }
+      #loader img { display: block; width: 288px; height: 288px; }
+      /* One glossy sweep across the icon's shape after it lands. */
+      #loader .shine {
+        position: absolute; inset: 0; overflow: hidden;
+        -webkit-mask: url(/splash-icon.png) center / 100% 100% no-repeat; mask: url(/splash-icon.png) center / 100% 100% no-repeat;
+      }
+      #loader .shine::after {
+        content: ''; position: absolute; top: -10%; bottom: -10%; left: 0; width: 38%; opacity: 0;
+        background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+        transform: translateX(-120%) skewX(-15deg); animation: sweep 0.9s ease-in-out 0.85s both;
+      }
+      #loader .fade { opacity: 0; animation: rise 0.5s ease-out both; }
+      #loader .title {
         position: absolute; left: 0; right: 0; top: calc(50% + 109px); margin: 0; text-align: center;
         font: 600 30px Fredoka, system-ui, sans-serif; color: #fff4e0; text-shadow: 0 2px 6px rgba(80, 10, 0, 0.35);
+        animation-delay: 0.6s;
+      }
+      #loader .subtitle {
+        position: absolute; left: 0; right: 0; top: calc(50% + 148px); margin: 0; text-align: center;
+        font: 500 16px Fredoka, system-ui, sans-serif; letter-spacing: 0.08em; color: #ffd76a;
+        text-shadow: 0 1px 4px rgba(80, 10, 0, 0.35); animation-delay: 0.75s;
+      }
+      #loader .bar {
+        position: absolute; left: 50%; top: calc(50% + 186px); width: min(70vw, 320px); height: 22px;
+        margin-left: calc(min(70vw, 320px) / -2); box-sizing: border-box; border: 3px solid #5a1a10; border-radius: 12px;
+        background: #fff4e0; overflow: hidden; box-shadow: 0 3px 0 rgba(80, 10, 0, 0.35); animation-delay: 0.75s;
+      }
+      /* Scaled with transform only (see src/loader.ts) so it keeps moving while the main thread is busy. */
+      #loader .fill {
+        position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0.03); border-radius: 9px; overflow: hidden;
+        background: linear-gradient(#ffe27a, #f5a623 55%, #e08a10); animation: creep 6s cubic-bezier(0.1, 0.5, 0.3, 1) forwards;
+      }
+      #loader .fill::before {
+        content: ''; position: absolute; top: 0; bottom: 0; left: -40px; right: 0;
+        background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.32) 0 8px, rgba(255, 255, 255, 0) 8px 20px);
+        animation: stripes 0.7s linear infinite;
+      }
+      #loader .fill::after {
+        content: ''; position: absolute; left: 0; right: 0; top: 0; height: 40%; background: rgba(255, 255, 255, 0.35);
+      }
+      #loader .copy {
+        position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+        text-align: center; font: 500 13px Fredoka, system-ui, sans-serif; color: rgba(255, 244, 224, 0.7); animation-delay: 0.9s;
       }
       #loader.done { opacity: 0; pointer-events: none; }
+      #loader.done .logo { transform: translateY(-25px) scale(1.08); }
+      @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 80% { transform: scale(0.96); } 100% { transform: scale(1); opacity: 1; } }
+      @keyframes hop { 0% { transform: scale(1); } 30% { transform: scale(1.07, 0.92) translateY(4px); } 60% { transform: scale(0.95, 1.08) translateY(-12px); } 100% { transform: scale(1); } }
+      @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+      @keyframes sweep { 0% { opacity: 1; transform: translateX(-120%) skewX(-15deg); } 100% { opacity: 1; transform: translateX(330%) skewX(-15deg); } }
+      @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes rays-in { to { opacity: 1; } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(0.3); } 50% { opacity: 0.9; transform: scale(1); } }
+      @keyframes stripes { to { transform: translateX(28px); } }
+      @keyframes creep { to { transform: scaleX(0.35); } }
+      @keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
+      /* Reduced motion: no spinning, bobbing or moving stripes, only fades. */
+      @media (prefers-reduced-motion: reduce) {
+        #loader .rays { animation: rays-in 0.6s ease-out 0.1s forwards; }
+        #loader .entrance, html.native-boot #loader .entrance { animation: none; }
+        #loader .bob, #loader .shine::after, #loader .fill::before, #loader .spark { animation: none; }
+        #loader .fade { animation-name: fade-only; }
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
-    <div id="loader"><img src="/splash-icon.png" alt="" /><p>Taste Tour</p></div>
+    <div id="loader">
+      <div class="vignette"></div>
+      <div class="rays"></div>
+      <span class="spark" style="left: calc(50% - 150px); top: calc(50% - 140px); animation-delay: 0.9s"></span>
+      <span class="spark" style="left: calc(50% + 130px); top: calc(50% - 170px); animation-delay: 1.5s; width: 10px; height: 10px"></span>
+      <span class="spark" style="left: calc(50% + 150px); top: calc(50% + 10px); animation-delay: 2.1s"></span>
+      <span class="spark" style="left: calc(50% - 160px); top: calc(50% + 20px); animation-delay: 1.2s; width: 10px; height: 10px"></span>
+      <span class="spark" style="left: calc(50% + 20px); top: calc(50% - 200px); animation-delay: 1.8s; width: 9px; height: 9px"></span>
+      <div class="logo">
+        <div class="entrance"><div class="bob"><img src="/splash-icon.png" alt="" /><div class="shine"></div></div></div>
+      </div>
+      <p class="title fade">Taste Tour</p>
+      <p class="subtitle fade">Idle Restaurant</p>
+      <div class="bar fade"><div class="fill" id="loader-fill"></div></div>
+      <p class="copy fade">&copy; 2026 Taste Tour. All rights reserved.</p>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

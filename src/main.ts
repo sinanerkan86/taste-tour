@@ -5,12 +5,19 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, PALETTE, fitHeight } from './game/config';
 import { keyboardGuard } from './game/keyboardGuard';
 import { setUpNativeApp } from './game/native';
+import { finishLoader, setLoaderProgress } from './loader';
 import { BootScene } from './game/scenes/BootScene';
 import { RestaurantScene } from './game/scenes/RestaurantScene';
 import { WorldMapScene } from './game/scenes/WorldMapScene';
 
 // Canvas text is drawn once with whatever font is ready, so the game font loads first.
 await Promise.all(['500', '600', '700'].map((weight) => document.fonts.load(`${weight} 40px Fredoka`))).catch(() => undefined);
+
+// Fonts are in: jump to 40%, then creep toward 90% while the game boots and the restaurant is built.
+setLoaderProgress([
+  { to: 0.4, ms: 300 },
+  { to: 0.9, ms: 12000 },
+]);
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -41,10 +48,7 @@ setUpNativeApp(game);
 // The loading screen in index.html fades out once the restaurant has been built.
 game.events.once(Phaser.Core.Events.READY, () => {
   game.scene.getScene('Restaurant')?.events.once(Phaser.Scenes.Events.CREATE, () => {
-    const loader = document.getElementById('loader');
-    if (!loader) return;
-    loader.classList.add('done');
-    loader.addEventListener('transitionend', () => loader.remove(), { once: true });
+    finishLoader();
   });
 });
 
